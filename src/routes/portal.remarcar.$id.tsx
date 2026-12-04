@@ -4,7 +4,7 @@ import { RemarcarPagina } from "@/components/portal/ColetasPaginas";
 
 export const Route = createFileRoute("/portal/remarcar/$id")({
   ssr: false,
-  head: () => ({ meta: [{ title: "Remarcar coleta — Portal Mowig" }] }),
+  head: () => ({ meta: [{ title: "Remarcar coleta — Portal do Parceiro" }] }),
   component: Rota,
 });
 

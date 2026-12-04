@@ -4,7 +4,7 @@ import { PedidosPagina } from "@/components/portal/PedidosPagina";
 
 export const Route = createFileRoute("/portal/")({
   ssr: false,
-  head: () => ({ meta: [{ title: "Pedidos — Portal Mowig" }] }),
+  head: () => ({ meta: [{ title: "Início — Portal do Parceiro" }] }),
   component: () => (
     <PortalCasca aba="pedidos">
       <PedidosPagina />

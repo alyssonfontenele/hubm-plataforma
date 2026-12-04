@@ -2,10 +2,11 @@ import { useState, type FormEvent } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
 import { mensagemErroAuth } from "@/lib/portal";
+import { CascaPublica } from "@/components/portal/Marca";
 
 export const Route = createFileRoute("/portal/esqueci")({
   ssr: false,
-  head: () => ({ meta: [{ title: "Esqueci a senha — Portal Mowig" }] }),
+  head: () => ({ meta: [{ title: "Esqueci a senha — Portal do Parceiro" }] }),
   component: PortalEsqueci,
 });
 
@@ -35,7 +36,7 @@ function PortalEsqueci() {
   }
 
   return (
-    <main className="portal-centro">
+    <CascaPublica>
       <form className="portal-cartao" onSubmit={enviar} noValidate>
         <h1>Esqueci a senha</h1>
         <p className="portal-sub">
@@ -77,6 +78,6 @@ function PortalEsqueci() {
           </Link>
         </p>
       </form>
-    </main>
+    </CascaPublica>
   );
 }

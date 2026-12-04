@@ -1,9 +1,10 @@
-// Portal Mowig (J661) — telas "Pedidos" (quadro) e "Pedido" (detalhe).
+// Portal do Parceiro (J661; visual J1261) — tela "Início" (próximos passos + quadro de pedidos) e "Pedido" (detalhe).
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { usePortalApi, usePortalMe } from "@/components/portal/PortalCasca";
 import { QuadroPedidos } from "@/components/portal/Quadro";
 import { Aviso, Pilula } from "@/components/portal/ui";
+import { pendenciasDoQuadro, ProximosPassos } from "@/components/portal/ProximosPassos";
 import {
   brlDeTexto,
   dataBr,
@@ -26,19 +27,27 @@ export function PedidosPagina() {
 
   return (
     <>
-      <h1 className="portal-titulo">Pedidos</h1>
-      {q.isPending && <p className="portal-meta">Carregando…</p>}
-      {q.isError && <Aviso tipo="erro">{mensagemDeErro(q.error)}</Aviso>}
+      <h1 className="portal-titulo">Início</h1>
       {q.data && (
-        <>
-          <QuadroPedidos quadro={q.data} capacidades={me.capacidades} coletas={c.data ?? []} />
-          {q.data.foraDoQuadro > 0 && (
-            <p className="portal-meta portal-rodape-quadro">
-              {q.data.foraDoQuadro} pedido(s) cancelado(s) ou arquivado(s) não aparecem no quadro.
-            </p>
-          )}
-        </>
+        <ProximosPassos pendencias={pendenciasDoQuadro(q.data, me.capacidades, c.data ?? [])} />
       )}
+      <section className="portal-secao" id="pedidos" aria-labelledby="pedidos-titulo">
+        <h2 id="pedidos-titulo" className="portal-secao-titulo">
+          Pedidos
+        </h2>
+        {q.isPending && <p className="portal-meta">Carregando…</p>}
+        {q.isError && <Aviso tipo="erro">{mensagemDeErro(q.error)}</Aviso>}
+        {q.data && (
+          <>
+            <QuadroPedidos quadro={q.data} capacidades={me.capacidades} coletas={c.data ?? []} />
+            {q.data.foraDoQuadro > 0 && (
+              <p className="portal-meta portal-rodape-quadro">
+                {q.data.foraDoQuadro} pedido(s) cancelado(s) ou arquivado(s) não aparecem no quadro.
+              </p>
+            )}
+          </>
+        )}
+      </section>
     </>
   );
 }
@@ -90,7 +99,7 @@ export function PedidoPagina({ numero }: { numero: number }) {
         <h1 className="portal-titulo">Pedido</h1>
         <Aviso tipo="erro">{naoAchou ? "Pedido não encontrado." : mensagemDeErro(q.error)}</Aviso>
         <Link to="/portal" className="portal-link">
-          Voltar aos pedidos
+          Voltar ao início
         </Link>
       </>
     );
@@ -100,7 +109,7 @@ export function PedidoPagina({ numero }: { numero: number }) {
     <>
       <p className="portal-migalha">
         <Link to="/portal" className="portal-link">
-          Pedidos
+          Início
         </Link>
       </p>
       <h1 className="portal-titulo">Pedido</h1>

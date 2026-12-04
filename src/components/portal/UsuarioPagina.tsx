@@ -32,7 +32,7 @@ export function UsuarioPagina() {
             </div>
           )}
           <div className="portal-linha-info">
-            <dt>Cliente</dt>
+            <dt>Código do parceiro</dt>
             <dd className="portal-centro-num">{c.numero}</dd>
           </div>
         </dl>

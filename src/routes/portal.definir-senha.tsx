@@ -3,10 +3,11 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { isLojistaUser, mensagemErroAuth, SENHA_MIN, validarSenha } from "@/lib/portal";
+import { CascaPublica } from "@/components/portal/Marca";
 
 export const Route = createFileRoute("/portal/definir-senha")({
   ssr: false,
-  head: () => ({ meta: [{ title: "Definir senha — Portal Mowig" }] }),
+  head: () => ({ meta: [{ title: "Definir senha — Portal do Parceiro" }] }),
   component: PortalDefinirSenha,
 });
 
@@ -46,44 +47,35 @@ function PortalDefinirSenha() {
 
   if (loading || (!lojista && !esperou)) {
     return (
-      <main className="portal-centro">
+      <CascaPublica>
         <p className="portal-meta" role="status">
           Verificando o link…
         </p>
-      </main>
+      </CascaPublica>
     );
   }
 
   if (!lojista) {
     return (
-      <main className="portal-centro">
+      <CascaPublica>
         <div className="portal-cartao">
           <h1>Link inválido ou expirado</h1>
           <p className="portal-sub">Peça um novo link para criar sua senha.</p>
-          <Link
-            to="/portal/esqueci"
-            className="portal-botao"
-            style={{
-              display: "block",
-              textAlign: "center",
-              lineHeight: "42px",
-              textDecoration: "none",
-            }}
-          >
+          <Link to="/portal/esqueci" className="portal-botao portal-botao-link">
             Receber novo link
           </Link>
         </div>
-      </main>
+      </CascaPublica>
     );
   }
 
   return (
-    <main className="portal-centro">
+    <CascaPublica>
       <form className="portal-cartao" onSubmit={salvar} noValidate>
         <h1>Definir senha</h1>
         <p className="portal-sub">
-          Crie a senha de acesso ao Portal Mowig ({session?.user.email}). Mínimo de {SENHA_MIN}{" "}
-          caracteres, com letras e números.
+          Crie a senha de acesso ao Portal do Parceiro ({session?.user.email}). Mínimo de{" "}
+          {SENHA_MIN} caracteres, com letras e números.
         </p>
 
         {erro && (
@@ -117,6 +109,6 @@ function PortalDefinirSenha() {
           {enviando ? "Salvando…" : "Salvar e entrar"}
         </button>
       </form>
-    </main>
+    </CascaPublica>
   );
 }

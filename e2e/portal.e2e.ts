@@ -38,7 +38,9 @@ test("login: senha errada mostra a mensagem; login correto abre o quadro de 7 co
 
   await page.getByLabel("Senha").fill(SENHA);
   await page.getByRole("button", { name: "Entrar" }).click();
-  await expect(page.getByRole("heading", { name: "Pedidos", level: 1 })).toBeVisible();
+  // J1261: a tela inicial se chama Início (h1) e o quadro fica na seção Pedidos (h2)
+  await expect(page.getByRole("heading", { name: "Início", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Pedidos", level: 2 })).toBeVisible();
   await expect(page.getByTestId("quadro").getByRole("heading", { level: 3 })).toHaveCount(7);
   await expect(page.getByText("Loja Teste", { exact: true }).first()).toBeVisible();
   // valores aparecem para o GESTOR
@@ -228,7 +230,8 @@ test("usuário: dados da loja e papel; Sair volta ao login", async ({ page }, in
   await semRolagemHorizontal(page);
   await captura(page, "12-usuario", info.project.name);
   await page.getByRole("button", { name: "Sair" }).last().click();
-  await expect(page.getByRole("heading", { name: "Portal Mowig" })).toBeVisible();
+  // J1261 (POR-M1): o login passou a ser "Portal do Parceiro"; o cartão de acesso tem o título "Acesso do parceiro"
+  await expect(page.getByRole("heading", { name: "Acesso do parceiro" })).toBeVisible();
   await expect(page).toHaveURL(/\/portal\/entrar/);
 });
 

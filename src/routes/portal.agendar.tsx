@@ -9,7 +9,7 @@ export const Route = createFileRoute("/portal/agendar")({
     const lista = pedidosDeBusca(s.pedidos);
     return lista.length > 0 ? { pedidos: lista.join(",") } : {};
   },
-  head: () => ({ meta: [{ title: "Agendar coleta — Portal Mowig" }] }),
+  head: () => ({ meta: [{ title: "Agendar coleta — Portal do Parceiro" }] }),
   component: AgendarRota,
 });
 
