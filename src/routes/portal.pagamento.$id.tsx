@@ -4,7 +4,7 @@ import { PagamentoPagina } from "@/components/portal/PagamentoPagina";
 
 export const Route = createFileRoute("/portal/pagamento/$id")({
   ssr: false,
-  head: () => ({ meta: [{ title: "Pagamento — Portal Mowig" }] }),
+  head: () => ({ meta: [{ title: "Pagamento — Portal do Parceiro" }] }),
   component: PagamentoRota,
 });
 

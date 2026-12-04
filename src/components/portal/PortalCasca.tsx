@@ -1,4 +1,4 @@
-// Portal Mowig (J661) — casca das telas autenticadas: porta do lojista, /me, menu por capacidades, topo com a loja.
+// Portal do Parceiro (J661; visual J1261) — casca das telas autenticadas: porta do lojista, /me, menu por capacidades, topo com a loja.
 // O menu e os botões seguem `capacidades` de GET /v1/portal/me: botão sem permissão não aparece.
 import { createContext, useContext, useEffect, useMemo, type ReactNode } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -6,6 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { isLojistaUser } from "@/lib/portal";
+import { MarcaPortal, RodapeMarca } from "@/components/portal/Marca";
 import { criarPortalApi, PortalApiErro, type PortalApi, type PortalMe } from "@/lib/portal-api";
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -50,7 +51,7 @@ export function usePortalMe(): PortalMe {
 }
 
 export function nomeDaLoja(me: PortalMe): string {
-  return me.cliente.nomeFantasia ?? me.cliente.razaoSocial ?? `Cliente ${me.cliente.numero}`;
+  return me.cliente.nomeFantasia ?? me.cliente.razaoSocial ?? `Parceiro ${me.cliente.numero}`;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -71,7 +72,7 @@ export function PortalMenu({ me, ativa }: { me: PortalMe; ativa: Aba }) {
         className={classe("pedidos")}
         aria-current={atual("pedidos")}
       >
-        Pedidos
+        Início
       </Link>
       {me.capacidades.cobranca && (
         <Link
@@ -144,29 +145,32 @@ function CascaAutenticada({
   const me = consulta.data;
 
   return (
-    <>
-      <header className="portal-topo">
-        <span className="portal-marca">Portal Mowig</span>
-        <div className="portal-topo-direita">
-          {me && <span className="portal-loja">{nomeDaLoja(me)}</span>}
-          <button
-            type="button"
-            className="portal-botao portal-botao-secundario portal-botao-pequeno"
-            onClick={() =>
-              void sair().then(() => navigate({ to: "/portal/entrar", replace: true }))
-            }
-          >
-            Sair
-          </button>
+    <div className="portal-autenticada">
+      <header className="portal-cabecalho">
+        <div className="portal-topo">
+          <MarcaPortal compacta />
+          <div className="portal-topo-direita">
+            {me && <span className="portal-loja">{nomeDaLoja(me)}</span>}
+            <button
+              type="button"
+              className="portal-botao portal-botao-topo"
+              onClick={() =>
+                void sair().then(() => navigate({ to: "/portal/entrar", replace: true }))
+              }
+            >
+              Sair
+            </button>
+          </div>
         </div>
+        {me && <PortalMenu me={me} ativa={aba} />}
       </header>
-      {me && <PortalMenu me={me} ativa={aba} />}
       <main className="portal-conteudo">
         {consulta.isPending && <p className="portal-meta">Carregando…</p>}
         {!consulta.isPending && !me && !expirou && <EstadoSemMe erro={erro} />}
         {me && <PortalMeProvider me={me}>{children}</PortalMeProvider>}
       </main>
-    </>
+      <RodapeMarca />
+    </div>
   );
 }
 

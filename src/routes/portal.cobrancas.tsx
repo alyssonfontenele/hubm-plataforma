@@ -8,7 +8,7 @@ export const Route = createFileRoute("/portal/cobrancas")({
     const n = Number(s.pedido);
     return Number.isInteger(n) && n > 0 ? { pedido: n } : {};
   },
-  head: () => ({ meta: [{ title: "Cobranças — Portal Mowig" }] }),
+  head: () => ({ meta: [{ title: "Cobranças — Portal do Parceiro" }] }),
   component: CobrancasRota,
 });
 

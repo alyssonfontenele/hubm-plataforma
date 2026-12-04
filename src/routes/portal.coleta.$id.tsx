@@ -4,7 +4,7 @@ import { ColetaPagina } from "@/components/portal/ColetasPaginas";
 
 export const Route = createFileRoute("/portal/coleta/$id")({
   ssr: false,
-  head: () => ({ meta: [{ title: "Coleta — Portal Mowig" }] }),
+  head: () => ({ meta: [{ title: "Coleta — Portal do Parceiro" }] }),
   component: Rota,
 });
 
