@@ -16,6 +16,7 @@ import { Route as ClientPortalRouteImport } from './routes/client-portal'
 import { Route as CompleteProfileRouteImport } from './routes/complete-profile'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as MfaChallengeRouteImport } from './routes/mfa-challenge'
+import { Route as PortalRouteImport } from './routes/portal'
 import { Route as RequestAccessRouteImport } from './routes/request-access'
 import { Route as SetupMfaRouteImport } from './routes/setup-mfa'
 import { Route as SuperadminRouteImport } from './routes/superadmin'
@@ -24,6 +25,14 @@ import { Route as AuthenticatedAppRouteImport } from './routes/_authenticated/ap
 import { Route as AuthenticatedContratosRouteImport } from './routes/_authenticated/contratos'
 import { Route as AuthenticatedTarefasRouteImport } from './routes/_authenticated/tarefas'
 import { Route as AuthCallbackRouteImport } from './routes/auth.callback'
+import { Route as PortalIndexRouteImport } from './routes/portal.index'
+import { Route as PortalAgendarRouteImport } from './routes/portal.agendar'
+import { Route as PortalCobrancasRouteImport } from './routes/portal.cobrancas'
+import { Route as PortalDefinirSenhaRouteImport } from './routes/portal.definir-senha'
+import { Route as PortalEntrarRouteImport } from './routes/portal.entrar'
+import { Route as PortalEnviosRouteImport } from './routes/portal.envios'
+import { Route as PortalEsqueciRouteImport } from './routes/portal.esqueci'
+import { Route as PortalUsuarioRouteImport } from './routes/portal.usuario'
 import { Route as SuperadminDashboardRouteImport } from './routes/superadmin/dashboard'
 import { Route as AuthenticatedAppIndexRouteImport } from './routes/_authenticated/app/index'
 import { Route as AuthenticatedContratosIndexRouteImport } from './routes/_authenticated/contratos/index'
@@ -33,6 +42,11 @@ import { Route as AuthenticatedContratosLotesRouteImport } from './routes/_authe
 import { Route as AuthenticatedContratosMedicaoRouteImport } from './routes/_authenticated/contratos/medicao'
 import { Route as AuthenticatedSectorsSlugRouteImport } from './routes/_authenticated/sectors.$slug'
 import { Route as AuthenticatedTarefasIndexRouteImport } from './routes/_authenticated/tarefas/index'
+import { Route as PortalColetaIdRouteImport } from './routes/portal.coleta.$id'
+import { Route as PortalEnvioIdRouteImport } from './routes/portal.envio.$id'
+import { Route as PortalPagamentoIdRouteImport } from './routes/portal.pagamento.$id'
+import { Route as PortalPedidoNumeroRouteImport } from './routes/portal.pedido.$numero'
+import { Route as PortalRemarcarIdRouteImport } from './routes/portal.remarcar.$id'
 import { Route as AuthenticatedAppAppsSlugRouteImport } from './routes/_authenticated/app/apps.$slug'
 import { Route as AuthenticatedContratosContratoContratoIdRouteImport } from './routes/_authenticated/contratos/contrato.$contratoId'
 import { Route as AuthenticatedContratosLoteLoteIdRouteImport } from './routes/_authenticated/contratos/lote.$loteId'
@@ -69,6 +83,11 @@ const LoginRoute = LoginRouteImport.update({
 const MfaChallengeRoute = MfaChallengeRouteImport.update({
   id: '/mfa-challenge',
   path: '/mfa-challenge',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PortalRoute = PortalRouteImport.update({
+  id: '/portal',
+  path: '/portal',
   getParentRoute: () => rootRouteImport,
 } as any)
 const RequestAccessRoute = RequestAccessRouteImport.update({
@@ -110,6 +129,46 @@ const AuthCallbackRoute = AuthCallbackRouteImport.update({
   id: '/auth/callback',
   path: '/auth/callback',
   getParentRoute: () => rootRouteImport,
+} as any)
+const PortalIndexRoute = PortalIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => PortalRoute,
+} as any)
+const PortalAgendarRoute = PortalAgendarRouteImport.update({
+  id: '/agendar',
+  path: '/agendar',
+  getParentRoute: () => PortalRoute,
+} as any)
+const PortalCobrancasRoute = PortalCobrancasRouteImport.update({
+  id: '/cobrancas',
+  path: '/cobrancas',
+  getParentRoute: () => PortalRoute,
+} as any)
+const PortalDefinirSenhaRoute = PortalDefinirSenhaRouteImport.update({
+  id: '/definir-senha',
+  path: '/definir-senha',
+  getParentRoute: () => PortalRoute,
+} as any)
+const PortalEntrarRoute = PortalEntrarRouteImport.update({
+  id: '/entrar',
+  path: '/entrar',
+  getParentRoute: () => PortalRoute,
+} as any)
+const PortalEnviosRoute = PortalEnviosRouteImport.update({
+  id: '/envios',
+  path: '/envios',
+  getParentRoute: () => PortalRoute,
+} as any)
+const PortalEsqueciRoute = PortalEsqueciRouteImport.update({
+  id: '/esqueci',
+  path: '/esqueci',
+  getParentRoute: () => PortalRoute,
+} as any)
+const PortalUsuarioRoute = PortalUsuarioRouteImport.update({
+  id: '/usuario',
+  path: '/usuario',
+  getParentRoute: () => PortalRoute,
 } as any)
 const SuperadminDashboardRoute = SuperadminDashboardRouteImport.update({
   id: '/dashboard',
@@ -163,6 +222,31 @@ const AuthenticatedTarefasIndexRoute =
     path: '/',
     getParentRoute: () => AuthenticatedTarefasRoute,
   } as any)
+const PortalColetaIdRoute = PortalColetaIdRouteImport.update({
+  id: '/coleta/$id',
+  path: '/coleta/$id',
+  getParentRoute: () => PortalRoute,
+} as any)
+const PortalEnvioIdRoute = PortalEnvioIdRouteImport.update({
+  id: '/envio/$id',
+  path: '/envio/$id',
+  getParentRoute: () => PortalRoute,
+} as any)
+const PortalPagamentoIdRoute = PortalPagamentoIdRouteImport.update({
+  id: '/pagamento/$id',
+  path: '/pagamento/$id',
+  getParentRoute: () => PortalRoute,
+} as any)
+const PortalPedidoNumeroRoute = PortalPedidoNumeroRouteImport.update({
+  id: '/pedido/$numero',
+  path: '/pedido/$numero',
+  getParentRoute: () => PortalRoute,
+} as any)
+const PortalRemarcarIdRoute = PortalRemarcarIdRouteImport.update({
+  id: '/remarcar/$id',
+  path: '/remarcar/$id',
+  getParentRoute: () => PortalRoute,
+} as any)
 const AuthenticatedAppAppsSlugRoute =
   AuthenticatedAppAppsSlugRouteImport.update({
     id: '/apps/$slug',
@@ -189,6 +273,7 @@ export interface FileRoutesByFullPath {
   '/complete-profile': typeof CompleteProfileRoute
   '/login': typeof LoginRoute
   '/mfa-challenge': typeof MfaChallengeRoute
+  '/portal': typeof PortalRouteWithChildren
   '/request-access': typeof RequestAccessRoute
   '/setup-mfa': typeof SetupMfaRoute
   '/superadmin': typeof SuperadminRouteWithChildren
@@ -197,12 +282,25 @@ export interface FileRoutesByFullPath {
   '/contratos': typeof AuthenticatedContratosRouteWithChildren
   '/tarefas': typeof AuthenticatedTarefasRouteWithChildren
   '/auth/callback': typeof AuthCallbackRoute
+  '/portal/agendar': typeof PortalAgendarRoute
+  '/portal/cobrancas': typeof PortalCobrancasRoute
+  '/portal/definir-senha': typeof PortalDefinirSenhaRoute
+  '/portal/entrar': typeof PortalEntrarRoute
+  '/portal/envios': typeof PortalEnviosRoute
+  '/portal/esqueci': typeof PortalEsqueciRoute
+  '/portal/usuario': typeof PortalUsuarioRoute
   '/superadmin/dashboard': typeof SuperadminDashboardRoute
+  '/portal/': typeof PortalIndexRoute
   '/contratos/backlog': typeof AuthenticatedContratosBacklogRoute
   '/contratos/importar': typeof AuthenticatedContratosImportarRoute
   '/contratos/lotes': typeof AuthenticatedContratosLotesRoute
   '/contratos/medicao': typeof AuthenticatedContratosMedicaoRoute
   '/sectors/$slug': typeof AuthenticatedSectorsSlugRoute
+  '/portal/coleta/$id': typeof PortalColetaIdRoute
+  '/portal/envio/$id': typeof PortalEnvioIdRoute
+  '/portal/pagamento/$id': typeof PortalPagamentoIdRoute
+  '/portal/pedido/$numero': typeof PortalPedidoNumeroRoute
+  '/portal/remarcar/$id': typeof PortalRemarcarIdRoute
   '/app/': typeof AuthenticatedAppIndexRoute
   '/contratos/': typeof AuthenticatedContratosIndexRoute
   '/tarefas/': typeof AuthenticatedTarefasIndexRoute
@@ -222,12 +320,25 @@ export interface FileRoutesByTo {
   '/superadmin': typeof SuperadminRouteWithChildren
   '/admin': typeof AuthenticatedAdminRoute
   '/auth/callback': typeof AuthCallbackRoute
+  '/portal/agendar': typeof PortalAgendarRoute
+  '/portal/cobrancas': typeof PortalCobrancasRoute
+  '/portal/definir-senha': typeof PortalDefinirSenhaRoute
+  '/portal/entrar': typeof PortalEntrarRoute
+  '/portal/envios': typeof PortalEnviosRoute
+  '/portal/esqueci': typeof PortalEsqueciRoute
+  '/portal/usuario': typeof PortalUsuarioRoute
   '/superadmin/dashboard': typeof SuperadminDashboardRoute
+  '/portal': typeof PortalIndexRoute
   '/contratos/backlog': typeof AuthenticatedContratosBacklogRoute
   '/contratos/importar': typeof AuthenticatedContratosImportarRoute
   '/contratos/lotes': typeof AuthenticatedContratosLotesRoute
   '/contratos/medicao': typeof AuthenticatedContratosMedicaoRoute
   '/sectors/$slug': typeof AuthenticatedSectorsSlugRoute
+  '/portal/coleta/$id': typeof PortalColetaIdRoute
+  '/portal/envio/$id': typeof PortalEnvioIdRoute
+  '/portal/pagamento/$id': typeof PortalPagamentoIdRoute
+  '/portal/pedido/$numero': typeof PortalPedidoNumeroRoute
+  '/portal/remarcar/$id': typeof PortalRemarcarIdRoute
   '/app': typeof AuthenticatedAppIndexRoute
   '/contratos': typeof AuthenticatedContratosIndexRoute
   '/tarefas': typeof AuthenticatedTarefasIndexRoute
@@ -244,6 +355,7 @@ export interface FileRoutesById {
   '/complete-profile': typeof CompleteProfileRoute
   '/login': typeof LoginRoute
   '/mfa-challenge': typeof MfaChallengeRoute
+  '/portal': typeof PortalRouteWithChildren
   '/request-access': typeof RequestAccessRoute
   '/setup-mfa': typeof SetupMfaRoute
   '/superadmin': typeof SuperadminRouteWithChildren
@@ -252,12 +364,25 @@ export interface FileRoutesById {
   '/_authenticated/contratos': typeof AuthenticatedContratosRouteWithChildren
   '/_authenticated/tarefas': typeof AuthenticatedTarefasRouteWithChildren
   '/auth/callback': typeof AuthCallbackRoute
+  '/portal/agendar': typeof PortalAgendarRoute
+  '/portal/cobrancas': typeof PortalCobrancasRoute
+  '/portal/definir-senha': typeof PortalDefinirSenhaRoute
+  '/portal/entrar': typeof PortalEntrarRoute
+  '/portal/envios': typeof PortalEnviosRoute
+  '/portal/esqueci': typeof PortalEsqueciRoute
+  '/portal/usuario': typeof PortalUsuarioRoute
   '/superadmin/dashboard': typeof SuperadminDashboardRoute
+  '/portal/': typeof PortalIndexRoute
   '/_authenticated/contratos/backlog': typeof AuthenticatedContratosBacklogRoute
   '/_authenticated/contratos/importar': typeof AuthenticatedContratosImportarRoute
   '/_authenticated/contratos/lotes': typeof AuthenticatedContratosLotesRoute
   '/_authenticated/contratos/medicao': typeof AuthenticatedContratosMedicaoRoute
   '/_authenticated/sectors/$slug': typeof AuthenticatedSectorsSlugRoute
+  '/portal/coleta/$id': typeof PortalColetaIdRoute
+  '/portal/envio/$id': typeof PortalEnvioIdRoute
+  '/portal/pagamento/$id': typeof PortalPagamentoIdRoute
+  '/portal/pedido/$numero': typeof PortalPedidoNumeroRoute
+  '/portal/remarcar/$id': typeof PortalRemarcarIdRoute
   '/_authenticated/app/': typeof AuthenticatedAppIndexRoute
   '/_authenticated/contratos/': typeof AuthenticatedContratosIndexRoute
   '/_authenticated/tarefas/': typeof AuthenticatedTarefasIndexRoute
@@ -274,6 +399,7 @@ export interface FileRouteTypes {
     | '/complete-profile'
     | '/login'
     | '/mfa-challenge'
+    | '/portal'
     | '/request-access'
     | '/setup-mfa'
     | '/superadmin'
@@ -282,12 +408,25 @@ export interface FileRouteTypes {
     | '/contratos'
     | '/tarefas'
     | '/auth/callback'
+    | '/portal/agendar'
+    | '/portal/cobrancas'
+    | '/portal/definir-senha'
+    | '/portal/entrar'
+    | '/portal/envios'
+    | '/portal/esqueci'
+    | '/portal/usuario'
     | '/superadmin/dashboard'
+    | '/portal/'
     | '/contratos/backlog'
     | '/contratos/importar'
     | '/contratos/lotes'
     | '/contratos/medicao'
     | '/sectors/$slug'
+    | '/portal/coleta/$id'
+    | '/portal/envio/$id'
+    | '/portal/pagamento/$id'
+    | '/portal/pedido/$numero'
+    | '/portal/remarcar/$id'
     | '/app/'
     | '/contratos/'
     | '/tarefas/'
@@ -307,12 +446,25 @@ export interface FileRouteTypes {
     | '/superadmin'
     | '/admin'
     | '/auth/callback'
+    | '/portal/agendar'
+    | '/portal/cobrancas'
+    | '/portal/definir-senha'
+    | '/portal/entrar'
+    | '/portal/envios'
+    | '/portal/esqueci'
+    | '/portal/usuario'
     | '/superadmin/dashboard'
+    | '/portal'
     | '/contratos/backlog'
     | '/contratos/importar'
     | '/contratos/lotes'
     | '/contratos/medicao'
     | '/sectors/$slug'
+    | '/portal/coleta/$id'
+    | '/portal/envio/$id'
+    | '/portal/pagamento/$id'
+    | '/portal/pedido/$numero'
+    | '/portal/remarcar/$id'
     | '/app'
     | '/contratos'
     | '/tarefas'
@@ -328,6 +480,7 @@ export interface FileRouteTypes {
     | '/complete-profile'
     | '/login'
     | '/mfa-challenge'
+    | '/portal'
     | '/request-access'
     | '/setup-mfa'
     | '/superadmin'
@@ -336,12 +489,25 @@ export interface FileRouteTypes {
     | '/_authenticated/contratos'
     | '/_authenticated/tarefas'
     | '/auth/callback'
+    | '/portal/agendar'
+    | '/portal/cobrancas'
+    | '/portal/definir-senha'
+    | '/portal/entrar'
+    | '/portal/envios'
+    | '/portal/esqueci'
+    | '/portal/usuario'
     | '/superadmin/dashboard'
+    | '/portal/'
     | '/_authenticated/contratos/backlog'
     | '/_authenticated/contratos/importar'
     | '/_authenticated/contratos/lotes'
     | '/_authenticated/contratos/medicao'
     | '/_authenticated/sectors/$slug'
+    | '/portal/coleta/$id'
+    | '/portal/envio/$id'
+    | '/portal/pagamento/$id'
+    | '/portal/pedido/$numero'
+    | '/portal/remarcar/$id'
     | '/_authenticated/app/'
     | '/_authenticated/contratos/'
     | '/_authenticated/tarefas/'
@@ -358,6 +524,7 @@ export interface RootRouteChildren {
   CompleteProfileRoute: typeof CompleteProfileRoute
   LoginRoute: typeof LoginRoute
   MfaChallengeRoute: typeof MfaChallengeRoute
+  PortalRoute: typeof PortalRouteWithChildren
   RequestAccessRoute: typeof RequestAccessRoute
   SetupMfaRoute: typeof SetupMfaRoute
   SuperadminRoute: typeof SuperadminRouteWithChildren
@@ -415,6 +582,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof MfaChallengeRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/portal': {
+      id: '/portal'
+      path: '/portal'
+      fullPath: '/portal'
+      preLoaderRoute: typeof PortalRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/request-access': {
       id: '/request-access'
       path: '/request-access'
@@ -470,6 +644,62 @@ declare module '@tanstack/react-router' {
       fullPath: '/auth/callback'
       preLoaderRoute: typeof AuthCallbackRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/portal/': {
+      id: '/portal/'
+      path: '/'
+      fullPath: '/portal/'
+      preLoaderRoute: typeof PortalIndexRouteImport
+      parentRoute: typeof PortalRoute
+    }
+    '/portal/agendar': {
+      id: '/portal/agendar'
+      path: '/agendar'
+      fullPath: '/portal/agendar'
+      preLoaderRoute: typeof PortalAgendarRouteImport
+      parentRoute: typeof PortalRoute
+    }
+    '/portal/cobrancas': {
+      id: '/portal/cobrancas'
+      path: '/cobrancas'
+      fullPath: '/portal/cobrancas'
+      preLoaderRoute: typeof PortalCobrancasRouteImport
+      parentRoute: typeof PortalRoute
+    }
+    '/portal/definir-senha': {
+      id: '/portal/definir-senha'
+      path: '/definir-senha'
+      fullPath: '/portal/definir-senha'
+      preLoaderRoute: typeof PortalDefinirSenhaRouteImport
+      parentRoute: typeof PortalRoute
+    }
+    '/portal/entrar': {
+      id: '/portal/entrar'
+      path: '/entrar'
+      fullPath: '/portal/entrar'
+      preLoaderRoute: typeof PortalEntrarRouteImport
+      parentRoute: typeof PortalRoute
+    }
+    '/portal/envios': {
+      id: '/portal/envios'
+      path: '/envios'
+      fullPath: '/portal/envios'
+      preLoaderRoute: typeof PortalEnviosRouteImport
+      parentRoute: typeof PortalRoute
+    }
+    '/portal/esqueci': {
+      id: '/portal/esqueci'
+      path: '/esqueci'
+      fullPath: '/portal/esqueci'
+      preLoaderRoute: typeof PortalEsqueciRouteImport
+      parentRoute: typeof PortalRoute
+    }
+    '/portal/usuario': {
+      id: '/portal/usuario'
+      path: '/usuario'
+      fullPath: '/portal/usuario'
+      preLoaderRoute: typeof PortalUsuarioRouteImport
+      parentRoute: typeof PortalRoute
     }
     '/superadmin/dashboard': {
       id: '/superadmin/dashboard'
@@ -533,6 +763,41 @@ declare module '@tanstack/react-router' {
       fullPath: '/tarefas/'
       preLoaderRoute: typeof AuthenticatedTarefasIndexRouteImport
       parentRoute: typeof AuthenticatedTarefasRoute
+    }
+    '/portal/coleta/$id': {
+      id: '/portal/coleta/$id'
+      path: '/coleta/$id'
+      fullPath: '/portal/coleta/$id'
+      preLoaderRoute: typeof PortalColetaIdRouteImport
+      parentRoute: typeof PortalRoute
+    }
+    '/portal/envio/$id': {
+      id: '/portal/envio/$id'
+      path: '/envio/$id'
+      fullPath: '/portal/envio/$id'
+      preLoaderRoute: typeof PortalEnvioIdRouteImport
+      parentRoute: typeof PortalRoute
+    }
+    '/portal/pagamento/$id': {
+      id: '/portal/pagamento/$id'
+      path: '/pagamento/$id'
+      fullPath: '/portal/pagamento/$id'
+      preLoaderRoute: typeof PortalPagamentoIdRouteImport
+      parentRoute: typeof PortalRoute
+    }
+    '/portal/pedido/$numero': {
+      id: '/portal/pedido/$numero'
+      path: '/pedido/$numero'
+      fullPath: '/portal/pedido/$numero'
+      preLoaderRoute: typeof PortalPedidoNumeroRouteImport
+      parentRoute: typeof PortalRoute
+    }
+    '/portal/remarcar/$id': {
+      id: '/portal/remarcar/$id'
+      path: '/remarcar/$id'
+      fullPath: '/portal/remarcar/$id'
+      preLoaderRoute: typeof PortalRemarcarIdRouteImport
+      parentRoute: typeof PortalRoute
     }
     '/_authenticated/app/apps/$slug': {
       id: '/_authenticated/app/apps/$slug'
@@ -630,6 +895,41 @@ const AuthenticatedRouteWithChildren = AuthenticatedRoute._addFileChildren(
   AuthenticatedRouteChildren,
 )
 
+interface PortalRouteChildren {
+  PortalAgendarRoute: typeof PortalAgendarRoute
+  PortalCobrancasRoute: typeof PortalCobrancasRoute
+  PortalDefinirSenhaRoute: typeof PortalDefinirSenhaRoute
+  PortalEntrarRoute: typeof PortalEntrarRoute
+  PortalEnviosRoute: typeof PortalEnviosRoute
+  PortalEsqueciRoute: typeof PortalEsqueciRoute
+  PortalUsuarioRoute: typeof PortalUsuarioRoute
+  PortalIndexRoute: typeof PortalIndexRoute
+  PortalColetaIdRoute: typeof PortalColetaIdRoute
+  PortalEnvioIdRoute: typeof PortalEnvioIdRoute
+  PortalPagamentoIdRoute: typeof PortalPagamentoIdRoute
+  PortalPedidoNumeroRoute: typeof PortalPedidoNumeroRoute
+  PortalRemarcarIdRoute: typeof PortalRemarcarIdRoute
+}
+
+const PortalRouteChildren: PortalRouteChildren = {
+  PortalAgendarRoute: PortalAgendarRoute,
+  PortalCobrancasRoute: PortalCobrancasRoute,
+  PortalDefinirSenhaRoute: PortalDefinirSenhaRoute,
+  PortalEntrarRoute: PortalEntrarRoute,
+  PortalEnviosRoute: PortalEnviosRoute,
+  PortalEsqueciRoute: PortalEsqueciRoute,
+  PortalUsuarioRoute: PortalUsuarioRoute,
+  PortalIndexRoute: PortalIndexRoute,
+  PortalColetaIdRoute: PortalColetaIdRoute,
+  PortalEnvioIdRoute: PortalEnvioIdRoute,
+  PortalPagamentoIdRoute: PortalPagamentoIdRoute,
+  PortalPedidoNumeroRoute: PortalPedidoNumeroRoute,
+  PortalRemarcarIdRoute: PortalRemarcarIdRoute,
+}
+
+const PortalRouteWithChildren =
+  PortalRoute._addFileChildren(PortalRouteChildren)
+
 interface SuperadminRouteChildren {
   SuperadminDashboardRoute: typeof SuperadminDashboardRoute
 }
@@ -650,6 +950,7 @@ const rootRouteChildren: RootRouteChildren = {
   CompleteProfileRoute: CompleteProfileRoute,
   LoginRoute: LoginRoute,
   MfaChallengeRoute: MfaChallengeRoute,
+  PortalRoute: PortalRouteWithChildren,
   RequestAccessRoute: RequestAccessRoute,
   SetupMfaRoute: SetupMfaRoute,
   SuperadminRoute: SuperadminRouteWithChildren,
