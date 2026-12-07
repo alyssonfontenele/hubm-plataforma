@@ -300,8 +300,25 @@ export interface OpcaoCoringa {
 export interface OpcoesCoringa {
   ok: true;
   coringa: string;
+  /** Contrato v1.1 §3.2: falso quando a regra ou o cadastro estão indisponíveis (opções vazias, com aviso). */
+  disponivel?: boolean;
+  aviso?: string | null;
+  filtro?: {
+    tipo: string;
+    espessura: string | null;
+    largura: string | null;
+    grupo: string | null;
+    grupo_aplicado: boolean;
+  };
   opcoes: OpcaoCoringa[];
   proximoCursor: string | null;
+}
+
+/** Contrato v1.1 §3.1: catálogo sem cadastro ou regra = 200 com `disponivel: false` e aviso (nunca erro). */
+export interface CatalogoCoringa {
+  disponivel: boolean;
+  coringas: CoringaCatalogo[];
+  aviso: string | null;
 }
 
 export interface LinhaDeclaracao {
@@ -313,7 +330,8 @@ export interface LinhaDeclarada extends LinhaDeclaracao {
   tipo: string;
   espessura: string | null;
   real_descricao: string | null;
-  origem: "LOJISTA" | "MOWIG" | "SISTEMA" | string;
+  /** Contrato v1.1: a declaração do lojista não traz `origem`; só aparece quando a Mowig alterou. */
+  origem?: "LOJISTA" | "MOWIG" | "SISTEMA" | string | null;
 }
 
 export type TipoEventoEnvio =
@@ -445,7 +463,7 @@ export interface PortalApi {
   baixarDocumento(coletaId: number, docId: number): Promise<Blob>;
   // envios e coringa (J1308)
   situacaoEnvios(): Promise<SituacaoEnvios>;
-  catalogoCoringa(): Promise<CoringaCatalogo[]>;
+  catalogoCoringa(): Promise<CatalogoCoringa>;
   opcoesCoringa(coringa: string, busca?: string): Promise<OpcoesCoringa>;
   sugestoesCoringa(linhas: LinhaDeclaracao[]): Promise<Record<string, string>>;
   envios(): Promise<{ envios: EnvioPortal[]; proximoCursor: string | null }>;
@@ -544,12 +562,25 @@ export function criarPortalApi(
     },
     // envios e coringa (J1308)
     situacaoEnvios: () => chamar<SituacaoEnvios>("/envios/situacao"),
-    catalogoCoringa: async () =>
-      (await chamar<{ coringas: CoringaCatalogo[] }>("/envios/coringa/catalogo")).coringas,
+    catalogoCoringa: async () => {
+      const r = await chamar<{
+        disponivel?: boolean;
+        coringas?: CoringaCatalogo[];
+        aviso?: string | null;
+      }>("/envios/coringa/catalogo");
+      return {
+        disponivel: r.disponivel !== false,
+        coringas: r.coringas ?? [],
+        aviso: r.aviso ?? null,
+      };
+    },
+    // Contrato v1.1 §3.2: o código do coringa vai no caminho, não na query.
     opcoesCoringa: (coringa, busca) => {
-      const q = new URLSearchParams({ coringa, limite: "50" });
+      const q = new URLSearchParams({ limite: "50" });
       if (busca && busca.trim()) q.set("busca", busca.trim().slice(0, 80));
-      return chamar<OpcoesCoringa>(`/envios/coringa/opcoes?${q.toString()}`);
+      return chamar<OpcoesCoringa>(
+        `/envios/coringa/${encodeURIComponent(coringa)}/opcoes?${q.toString()}`,
+      );
     },
     sugestoesCoringa: async (linhas) =>
       (

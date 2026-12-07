@@ -302,7 +302,7 @@ function DeclaracaoLeitura({ envio }: { envio: EnvioPortal }) {
             <li key={d.coringa}>
               <span className="portal-rotulo">{d.coringa}</span>
               <span>→ {d.real_descricao ?? d.real}</span>
-              {d.origem !== "LOJISTA" && (
+              {d.origem && d.origem !== "LOJISTA" && (
                 <span className="portal-meta">
                   {" "}
                   · definido pela {ROTULO_POR[d.origem] ?? d.origem}
@@ -330,7 +330,12 @@ function DeclaracaoEditavel({ envio }: { envio: EnvioPortal }) {
     retry: false,
     staleTime: 5 * 60_000,
   });
-  const mdfs = useMemo(() => (catalogo.data ?? []).filter(ehMdf), [catalogo.data]);
+  const mdfs = useMemo(() => (catalogo.data?.coringas ?? []).filter(ehMdf), [catalogo.data]);
+  const catalogoAviso =
+    catalogo.data && !catalogo.data.disponivel
+      ? (catalogo.data.aviso ??
+        "A lista de coringas está indisponível no momento. Tente mais tarde.")
+      : null;
 
   const [temCoringa, setTemCoringa] = useState(envio.tem_coringa);
   const [linhas, setLinhas] = useState<LinhaForm[]>(() => {
@@ -399,6 +404,7 @@ function DeclaracaoEditavel({ envio }: { envio: EnvioPortal }) {
           </p>
           {catalogo.isPending && <p className="portal-meta">Carregando coringas…</p>}
           {catalogo.isError && <Aviso tipo="erro">{mensagemDeErro(catalogo.error)}</Aviso>}
+          {catalogoAviso && <Aviso tipo="info">{catalogoAviso}</Aviso>}
           <ul className="portal-lista-coringas" data-testid="linhas-coringa">
             {linhas.map((l, i) => (
               <LinhaCoringa
@@ -518,6 +524,7 @@ function LinhaCoringa({
     staleTime: 60_000,
   });
   const lista = opcoes.data?.opcoes ?? [];
+  const opcoesIndisponiveis = opcoes.data?.disponivel === false;
   const realFora = linha.real && !lista.some((o) => o.valor === linha.real);
   const n = indice + 1;
 
@@ -563,7 +570,13 @@ function LinhaCoringa({
             </select>
             {opcoes.isPending && <span className="portal-meta">Carregando padrões…</span>}
             {opcoes.isError && <span className="portal-meta">{mensagemDeErro(opcoes.error)}</span>}
-            {opcoes.data && lista.length === 0 && (
+            {opcoesIndisponiveis && (
+              <span className="portal-meta">
+                {opcoes.data?.aviso ??
+                  "Lista de padrões indisponível no momento. Tente mais tarde."}
+              </span>
+            )}
+            {opcoes.data && !opcoesIndisponiveis && lista.length === 0 && (
               <span className="portal-meta">Nenhum padrão encontrado para este coringa.</span>
             )}
           </label>

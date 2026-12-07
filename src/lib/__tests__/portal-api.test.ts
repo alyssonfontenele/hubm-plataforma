@@ -234,3 +234,41 @@ describe("criarPortalApi", () => {
     await expect(html.me()).rejects.toMatchObject({ status: 502 });
   });
 });
+
+describe("envios e coringa · contrato v1.1 (J1307 → J1308)", () => {
+  it("opções do coringa: código no caminho, codificado; busca e limite na query", async () => {
+    const fetchImpl = vi.fn(async () =>
+      respostaJson({ ok: true, coringa: "CUR.COR.18.012", opcoes: [], proximoCursor: null }),
+    );
+    const api = criarPortalApi(async () => "jwt-teste", {
+      baseUrl: "https://api.exemplo.test/v1/portal",
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    });
+    await api.opcoesCoringa("CUR.COR.18.012", " gian ");
+    const url = String((fetchImpl.mock.calls[0] as unknown[])[0]);
+    expect(url).toContain("/envios/coringa/CUR.COR.18.012/opcoes?");
+    expect(url).toContain("busca=gian");
+    expect(url).not.toContain("coringa=");
+    await api.opcoesCoringa("A/B C");
+    expect(String((fetchImpl.mock.calls[1] as unknown[])[0])).toContain(
+      "/envios/coringa/A%2FB%20C/opcoes?",
+    );
+  });
+  it("catálogo: disponível com coringas; indisponível vira aviso, nunca erro", async () => {
+    const respostas = [
+      respostaJson({ ok: true, regra_versao: 3, coringas: [{ codigo: "CUR.COR.18.012" }] }),
+      respostaJson({ ok: true, disponivel: false, coringas: [], aviso: "Regra em ajuste." }),
+    ];
+    const fetchImpl = vi.fn(async () => respostas.shift()!);
+    const api = criarPortalApi(async () => "jwt-teste", {
+      baseUrl: "https://api.exemplo.test/v1/portal",
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    });
+    const a = await api.catalogoCoringa();
+    expect(a.disponivel).toBe(true);
+    expect(a.coringas).toHaveLength(1);
+    expect(a.aviso).toBeNull();
+    const b = await api.catalogoCoringa();
+    expect(b).toEqual({ disponivel: false, coringas: [], aviso: "Regra em ajuste." });
+  });
+});

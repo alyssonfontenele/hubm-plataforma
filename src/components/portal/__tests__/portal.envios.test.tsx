@@ -110,7 +110,7 @@ function apiDuble(s: Partial<PortalApi> = {}): PortalApi {
     situacaoEnvios: vi.fn(async () => ({ ok: true as const, liberado: true, motivo: null })),
     envios: vi.fn(async () => ({ envios: [envio()], proximoCursor: null })),
     envio: vi.fn(async () => envio()),
-    catalogoCoringa: vi.fn(async () => CATALOGO),
+    catalogoCoringa: vi.fn(async () => ({ disponivel: true, coringas: CATALOGO, aviso: null })),
     opcoesCoringa: vi.fn(async (c: string) => ({
       ok: true as const,
       coringa: c,
@@ -133,7 +133,6 @@ function apiDuble(s: Partial<PortalApi> = {}): PortalApi {
           tipo: "MDF",
           espessura: "18",
           real_descricao: "Padrão Exemplo 18mm",
-          origem: "LOJISTA",
         })),
       }),
     ),
@@ -150,7 +149,6 @@ function apiDuble(s: Partial<PortalApi> = {}): PortalApi {
             tipo: "MDF",
             espessura: "18",
             real_descricao: "Padrão Exemplo 18mm",
-            origem: "LOJISTA",
           },
         ],
       }),
@@ -316,7 +314,6 @@ describe("tela ENVIO (declaração)", () => {
               tipo: "MDF",
               espessura: "18",
               real_descricao: "Padrão Exemplo 18mm",
-              origem: "LOJISTA",
             },
           ],
         }),
@@ -327,5 +324,63 @@ describe("tela ENVIO (declaração)", () => {
     fireEvent.click(await screen.findByText("Confirmar envio de COZINHA EXEMPLO.promob"));
     await waitFor(() => expect(api.confirmarEnvio).toHaveBeenCalled());
     expect(api.salvarDeclaracao).toHaveBeenCalled();
+  });
+  it("contrato v1.1: declaração do lojista sem origem não mostra 'definido pela'", async () => {
+    montar(
+      <EnvioPagina id={41} />,
+      apiDuble({
+        envio: vi.fn(async () =>
+          envio({
+            situacao: "CONFIRMADO",
+            editavel: false,
+            declaracao: [
+              {
+                coringa: "CUR.COR.18.012",
+                real: "MDF.COR.18.GIA",
+                tipo: "MDF",
+                espessura: "18",
+                real_descricao: "Padrão Exemplo 18mm",
+              },
+            ],
+          }),
+        ),
+      }),
+    );
+    expect(await screen.findByTestId("declaracao-leitura")).toBeTruthy();
+    expect(screen.queryByText(/definido pela/)).toBeNull();
+  });
+  it("contrato v1.1: catálogo indisponível mostra o aviso, sem erro", async () => {
+    montar(
+      <EnvioPagina id={41} />,
+      apiDuble({
+        catalogoCoringa: vi.fn(async () => ({
+          disponivel: false,
+          coringas: [],
+          aviso: "Cadastro de coringas em atualização.",
+        })),
+      }),
+    );
+    expect(await screen.findByText("Cadastro de coringas em atualização.")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+  it("contrato v1.1: opções indisponíveis mostram o aviso no lugar de 'nenhum padrão'", async () => {
+    montar(
+      <EnvioPagina id={41} />,
+      apiDuble({
+        opcoesCoringa: vi.fn(async (c: string) => ({
+          ok: true as const,
+          coringa: c,
+          disponivel: false,
+          aviso: "Padrões em atualização.",
+          opcoes: [],
+          proximoCursor: null,
+        })),
+      }),
+    );
+    const selCoringa = await screen.findByLabelText("Coringa 1");
+    await waitFor(() => expect((selCoringa as HTMLSelectElement).options.length).toBe(3));
+    fireEvent.change(selCoringa, { target: { value: "CUR.COR.18.012" } });
+    expect(await screen.findByText("Padrões em atualização.")).toBeTruthy();
+    expect(screen.queryByText("Nenhum padrão encontrado para este coringa.")).toBeNull();
   });
 });
