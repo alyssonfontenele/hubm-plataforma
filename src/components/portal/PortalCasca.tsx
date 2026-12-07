@@ -57,7 +57,7 @@ export function nomeDaLoja(me: PortalMe): string {
 // ---------------------------------------------------------------------------------------------------------------------
 // Casca
 // ---------------------------------------------------------------------------------------------------------------------
-type Aba = "pedidos" | "cobrancas" | "usuario";
+type Aba = "pedidos" | "envios" | "cobrancas" | "usuario";
 
 export function PortalMenu({ me, ativa }: { me: PortalMe; ativa: Aba }) {
   // `exact`: o Link de /portal não pode se dizer ativo em /portal/cobrancas; a aba ativa vem da tela (`ativa`), que também vale
@@ -74,6 +74,17 @@ export function PortalMenu({ me, ativa }: { me: PortalMe; ativa: Aba }) {
       >
         Início
       </Link>
+      {/* J1308 (CRG-3.7): ENVIOS para quem pode implantar; a liberação da loja (piloto) é conferida na própria tela. */}
+      {me.capacidades.implantar && (
+        <Link
+          to="/portal/envios"
+          activeOptions={{ exact: true }}
+          className={classe("envios")}
+          aria-current={atual("envios")}
+        >
+          Envios
+        </Link>
+      )}
       {me.capacidades.cobranca && (
         <Link
           to="/portal/cobrancas"

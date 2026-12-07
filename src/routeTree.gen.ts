@@ -30,6 +30,7 @@ import { Route as PortalAgendarRouteImport } from './routes/portal.agendar'
 import { Route as PortalCobrancasRouteImport } from './routes/portal.cobrancas'
 import { Route as PortalDefinirSenhaRouteImport } from './routes/portal.definir-senha'
 import { Route as PortalEntrarRouteImport } from './routes/portal.entrar'
+import { Route as PortalEnviosRouteImport } from './routes/portal.envios'
 import { Route as PortalEsqueciRouteImport } from './routes/portal.esqueci'
 import { Route as PortalUsuarioRouteImport } from './routes/portal.usuario'
 import { Route as SuperadminDashboardRouteImport } from './routes/superadmin/dashboard'
@@ -42,6 +43,7 @@ import { Route as AuthenticatedContratosMedicaoRouteImport } from './routes/_aut
 import { Route as AuthenticatedSectorsSlugRouteImport } from './routes/_authenticated/sectors.$slug'
 import { Route as AuthenticatedTarefasIndexRouteImport } from './routes/_authenticated/tarefas/index'
 import { Route as PortalColetaIdRouteImport } from './routes/portal.coleta.$id'
+import { Route as PortalEnvioIdRouteImport } from './routes/portal.envio.$id'
 import { Route as PortalPagamentoIdRouteImport } from './routes/portal.pagamento.$id'
 import { Route as PortalPedidoNumeroRouteImport } from './routes/portal.pedido.$numero'
 import { Route as PortalRemarcarIdRouteImport } from './routes/portal.remarcar.$id'
@@ -153,6 +155,11 @@ const PortalEntrarRoute = PortalEntrarRouteImport.update({
   path: '/entrar',
   getParentRoute: () => PortalRoute,
 } as any)
+const PortalEnviosRoute = PortalEnviosRouteImport.update({
+  id: '/envios',
+  path: '/envios',
+  getParentRoute: () => PortalRoute,
+} as any)
 const PortalEsqueciRoute = PortalEsqueciRouteImport.update({
   id: '/esqueci',
   path: '/esqueci',
@@ -220,6 +227,11 @@ const PortalColetaIdRoute = PortalColetaIdRouteImport.update({
   path: '/coleta/$id',
   getParentRoute: () => PortalRoute,
 } as any)
+const PortalEnvioIdRoute = PortalEnvioIdRouteImport.update({
+  id: '/envio/$id',
+  path: '/envio/$id',
+  getParentRoute: () => PortalRoute,
+} as any)
 const PortalPagamentoIdRoute = PortalPagamentoIdRouteImport.update({
   id: '/pagamento/$id',
   path: '/pagamento/$id',
@@ -274,6 +286,7 @@ export interface FileRoutesByFullPath {
   '/portal/cobrancas': typeof PortalCobrancasRoute
   '/portal/definir-senha': typeof PortalDefinirSenhaRoute
   '/portal/entrar': typeof PortalEntrarRoute
+  '/portal/envios': typeof PortalEnviosRoute
   '/portal/esqueci': typeof PortalEsqueciRoute
   '/portal/usuario': typeof PortalUsuarioRoute
   '/superadmin/dashboard': typeof SuperadminDashboardRoute
@@ -284,6 +297,7 @@ export interface FileRoutesByFullPath {
   '/contratos/medicao': typeof AuthenticatedContratosMedicaoRoute
   '/sectors/$slug': typeof AuthenticatedSectorsSlugRoute
   '/portal/coleta/$id': typeof PortalColetaIdRoute
+  '/portal/envio/$id': typeof PortalEnvioIdRoute
   '/portal/pagamento/$id': typeof PortalPagamentoIdRoute
   '/portal/pedido/$numero': typeof PortalPedidoNumeroRoute
   '/portal/remarcar/$id': typeof PortalRemarcarIdRoute
@@ -310,6 +324,7 @@ export interface FileRoutesByTo {
   '/portal/cobrancas': typeof PortalCobrancasRoute
   '/portal/definir-senha': typeof PortalDefinirSenhaRoute
   '/portal/entrar': typeof PortalEntrarRoute
+  '/portal/envios': typeof PortalEnviosRoute
   '/portal/esqueci': typeof PortalEsqueciRoute
   '/portal/usuario': typeof PortalUsuarioRoute
   '/superadmin/dashboard': typeof SuperadminDashboardRoute
@@ -320,6 +335,7 @@ export interface FileRoutesByTo {
   '/contratos/medicao': typeof AuthenticatedContratosMedicaoRoute
   '/sectors/$slug': typeof AuthenticatedSectorsSlugRoute
   '/portal/coleta/$id': typeof PortalColetaIdRoute
+  '/portal/envio/$id': typeof PortalEnvioIdRoute
   '/portal/pagamento/$id': typeof PortalPagamentoIdRoute
   '/portal/pedido/$numero': typeof PortalPedidoNumeroRoute
   '/portal/remarcar/$id': typeof PortalRemarcarIdRoute
@@ -352,6 +368,7 @@ export interface FileRoutesById {
   '/portal/cobrancas': typeof PortalCobrancasRoute
   '/portal/definir-senha': typeof PortalDefinirSenhaRoute
   '/portal/entrar': typeof PortalEntrarRoute
+  '/portal/envios': typeof PortalEnviosRoute
   '/portal/esqueci': typeof PortalEsqueciRoute
   '/portal/usuario': typeof PortalUsuarioRoute
   '/superadmin/dashboard': typeof SuperadminDashboardRoute
@@ -362,6 +379,7 @@ export interface FileRoutesById {
   '/_authenticated/contratos/medicao': typeof AuthenticatedContratosMedicaoRoute
   '/_authenticated/sectors/$slug': typeof AuthenticatedSectorsSlugRoute
   '/portal/coleta/$id': typeof PortalColetaIdRoute
+  '/portal/envio/$id': typeof PortalEnvioIdRoute
   '/portal/pagamento/$id': typeof PortalPagamentoIdRoute
   '/portal/pedido/$numero': typeof PortalPedidoNumeroRoute
   '/portal/remarcar/$id': typeof PortalRemarcarIdRoute
@@ -394,6 +412,7 @@ export interface FileRouteTypes {
     | '/portal/cobrancas'
     | '/portal/definir-senha'
     | '/portal/entrar'
+    | '/portal/envios'
     | '/portal/esqueci'
     | '/portal/usuario'
     | '/superadmin/dashboard'
@@ -404,6 +423,7 @@ export interface FileRouteTypes {
     | '/contratos/medicao'
     | '/sectors/$slug'
     | '/portal/coleta/$id'
+    | '/portal/envio/$id'
     | '/portal/pagamento/$id'
     | '/portal/pedido/$numero'
     | '/portal/remarcar/$id'
@@ -430,6 +450,7 @@ export interface FileRouteTypes {
     | '/portal/cobrancas'
     | '/portal/definir-senha'
     | '/portal/entrar'
+    | '/portal/envios'
     | '/portal/esqueci'
     | '/portal/usuario'
     | '/superadmin/dashboard'
@@ -440,6 +461,7 @@ export interface FileRouteTypes {
     | '/contratos/medicao'
     | '/sectors/$slug'
     | '/portal/coleta/$id'
+    | '/portal/envio/$id'
     | '/portal/pagamento/$id'
     | '/portal/pedido/$numero'
     | '/portal/remarcar/$id'
@@ -471,6 +493,7 @@ export interface FileRouteTypes {
     | '/portal/cobrancas'
     | '/portal/definir-senha'
     | '/portal/entrar'
+    | '/portal/envios'
     | '/portal/esqueci'
     | '/portal/usuario'
     | '/superadmin/dashboard'
@@ -481,6 +504,7 @@ export interface FileRouteTypes {
     | '/_authenticated/contratos/medicao'
     | '/_authenticated/sectors/$slug'
     | '/portal/coleta/$id'
+    | '/portal/envio/$id'
     | '/portal/pagamento/$id'
     | '/portal/pedido/$numero'
     | '/portal/remarcar/$id'
@@ -656,6 +680,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PortalEntrarRouteImport
       parentRoute: typeof PortalRoute
     }
+    '/portal/envios': {
+      id: '/portal/envios'
+      path: '/envios'
+      fullPath: '/portal/envios'
+      preLoaderRoute: typeof PortalEnviosRouteImport
+      parentRoute: typeof PortalRoute
+    }
     '/portal/esqueci': {
       id: '/portal/esqueci'
       path: '/esqueci'
@@ -738,6 +769,13 @@ declare module '@tanstack/react-router' {
       path: '/coleta/$id'
       fullPath: '/portal/coleta/$id'
       preLoaderRoute: typeof PortalColetaIdRouteImport
+      parentRoute: typeof PortalRoute
+    }
+    '/portal/envio/$id': {
+      id: '/portal/envio/$id'
+      path: '/envio/$id'
+      fullPath: '/portal/envio/$id'
+      preLoaderRoute: typeof PortalEnvioIdRouteImport
       parentRoute: typeof PortalRoute
     }
     '/portal/pagamento/$id': {
@@ -862,10 +900,12 @@ interface PortalRouteChildren {
   PortalCobrancasRoute: typeof PortalCobrancasRoute
   PortalDefinirSenhaRoute: typeof PortalDefinirSenhaRoute
   PortalEntrarRoute: typeof PortalEntrarRoute
+  PortalEnviosRoute: typeof PortalEnviosRoute
   PortalEsqueciRoute: typeof PortalEsqueciRoute
   PortalUsuarioRoute: typeof PortalUsuarioRoute
   PortalIndexRoute: typeof PortalIndexRoute
   PortalColetaIdRoute: typeof PortalColetaIdRoute
+  PortalEnvioIdRoute: typeof PortalEnvioIdRoute
   PortalPagamentoIdRoute: typeof PortalPagamentoIdRoute
   PortalPedidoNumeroRoute: typeof PortalPedidoNumeroRoute
   PortalRemarcarIdRoute: typeof PortalRemarcarIdRoute
@@ -876,10 +916,12 @@ const PortalRouteChildren: PortalRouteChildren = {
   PortalCobrancasRoute: PortalCobrancasRoute,
   PortalDefinirSenhaRoute: PortalDefinirSenhaRoute,
   PortalEntrarRoute: PortalEntrarRoute,
+  PortalEnviosRoute: PortalEnviosRoute,
   PortalEsqueciRoute: PortalEsqueciRoute,
   PortalUsuarioRoute: PortalUsuarioRoute,
   PortalIndexRoute: PortalIndexRoute,
   PortalColetaIdRoute: PortalColetaIdRoute,
+  PortalEnvioIdRoute: PortalEnvioIdRoute,
   PortalPagamentoIdRoute: PortalPagamentoIdRoute,
   PortalPedidoNumeroRoute: PortalPedidoNumeroRoute,
   PortalRemarcarIdRoute: PortalRemarcarIdRoute,
