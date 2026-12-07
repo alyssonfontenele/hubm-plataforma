@@ -1145,3 +1145,41 @@
 .portal-cartao-marca + .portal-pedido-numero {
   margin-right: auto;
 }
+
+/* J1308 (CRG-3): envios de projeto e coringa declarado */
+.portal-form-envio {
+  max-width: 720px;
+}
+.portal-lista-envios,
+.portal-lista-coringas {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.portal-envio-linha {
+  display: grid;
+  grid-template-columns: minmax(160px, 1.4fr) 1fr auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  border-bottom: 1px solid var(--divisoria);
+}
+.portal-coringa-linha {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  align-items: end;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--divisoria);
+}
+.portal-derivados {
+  margin: 12px 0;
+}
+@media (max-width: 860px) {
+  .portal-envio-linha,
+  .portal-coringa-linha {
+    grid-template-columns: 1fr;
+    gap: 4px;
+    padding: 8px 0;
+  }
+}

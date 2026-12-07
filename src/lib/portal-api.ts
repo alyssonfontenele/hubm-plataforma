@@ -268,6 +268,113 @@ export interface CorpoColeta {
   observacao?: string | null;
 }
 
+// --- Envios e coringa declarado (J1308, CRG-3). Contrato: mowig-api docs/portal/CONTRATO-CORINGA.md (versão 1, J1307).
+export type SituacaoEnvio = "RASCUNHO" | "CONFIRMADO";
+
+export interface SituacaoEnvios {
+  ok: true;
+  liberado: boolean;
+  /** Nulo quando liberado. */
+  motivo: "PAPEL" | "NAO_LIBERADO" | null;
+}
+
+export interface CoringaCatalogo {
+  codigo: string;
+  tipo: string;
+  tipo_rotulo: string;
+  espessura: string | null;
+  largura: string | null;
+  cor: string | null;
+  nome: string;
+  grupo: string | null;
+  descricao: string;
+}
+
+export interface OpcaoCoringa {
+  valor: string;
+  codigo: string;
+  nome: string;
+  ativo: boolean;
+}
+
+export interface OpcoesCoringa {
+  ok: true;
+  coringa: string;
+  /** Contrato v1.1 §3.2: falso quando a regra ou o cadastro estão indisponíveis (opções vazias, com aviso). */
+  disponivel?: boolean;
+  aviso?: string | null;
+  filtro?: {
+    tipo: string;
+    espessura: string | null;
+    largura: string | null;
+    grupo: string | null;
+    grupo_aplicado: boolean;
+  };
+  opcoes: OpcaoCoringa[];
+  proximoCursor: string | null;
+}
+
+/** Contrato v1.1 §3.1: catálogo sem cadastro ou regra = 200 com `disponivel: false` e aviso (nunca erro). */
+export interface CatalogoCoringa {
+  disponivel: boolean;
+  coringas: CoringaCatalogo[];
+  aviso: string | null;
+}
+
+export interface LinhaDeclaracao {
+  coringa: string;
+  real: string;
+}
+
+export interface LinhaDeclarada extends LinhaDeclaracao {
+  tipo: string;
+  espessura: string | null;
+  real_descricao: string | null;
+  /** Contrato v1.1: a declaração do lojista não traz `origem`; só aparece quando a Mowig alterou. */
+  origem?: "LOJISTA" | "MOWIG" | "SISTEMA" | string | null;
+}
+
+export type TipoEventoEnvio =
+  "CRIADO" | "DECLARACAO_SALVA" | "CONFIRMADO" | "ALTERADO_MOWIG" | "PENDENCIA_CORINGA_SEM_DE_PARA";
+
+export interface EventoEnvio {
+  tipo: TipoEventoEnvio | string;
+  em: string;
+  por: "LOJISTA" | "MOWIG" | "SISTEMA" | string;
+  texto: string;
+}
+
+export interface EnvioPortal {
+  id: number;
+  situacao: SituacaoEnvio;
+  nome_arquivo: string;
+  ordem_compra: string | null;
+  import_key: string | null;
+  tem_coringa: boolean;
+  editavel: boolean;
+  criado_em: string;
+  confirmado_em: string | null;
+  versao: number;
+  declaracao: LinhaDeclarada[];
+  /** Número do pedido quando o vínculo pela ImportKey já existe. */
+  pedido: number | null;
+  trilha?: EventoEnvio[];
+  avisos?: string[];
+}
+
+export interface CorpoNovoEnvio {
+  nome_arquivo: string;
+  cabecalho_xml: string;
+  tem_coringa: boolean;
+  ordem_compra?: string;
+}
+
+export interface CorpoDeclaracao {
+  tem_coringa: boolean;
+  linhas: LinhaDeclaracao[];
+  versao?: number;
+}
+
 export interface CorpoCobranca {
   pedidos: number[];
   creditoCentavos?: number;
@@ -299,6 +406,14 @@ const MENSAGENS: Record<string, string> = {
   COBRANCA_INDISPONIVEL: "Cobranças ainda não estão disponíveis para a sua loja.",
   EM_ANDAMENTO: "Esta ação já está em andamento. Aguarde um instante.",
   IDEMPOTENCIA_CONFLITO: "Esta ação mudou desde o último envio. Tente de novo.",
+  // envios e coringa (J1308)
+  ENVIO_DUPLICADO: "Este projeto já foi enviado antes. Confira a lista de envios.",
+  ENVIO_CONFIRMADO: "Este envio já foi confirmado. Alterações só pelo Comercial ou PCP da Mowig.",
+  VERSAO_DESATUALIZADA: "Outra pessoa da loja alterou este envio. Recarregue a página e confira.",
+  ENVIO_NAO_LIBERADO:
+    "O envio pelo portal ainda não está liberado para a sua loja. Fale com a Mowig.",
+  CORINGA_DESCONHECIDO: "Este coringa não está no catálogo da Mowig. Escolha outro.",
+  CORINGA_SEM_DECLARACAO: "Declare o material real de ao menos um MDF coringa antes de confirmar.",
 };
 
 export function mensagemDeErro(erro: unknown): string {
@@ -346,6 +461,16 @@ export interface PortalApi {
   ): Promise<{ situacao: SituacaoColeta }>;
   /** Baixa o arquivo com o JWT (não existe link público); devolve o conteúdo para a tela salvar. */
   baixarDocumento(coletaId: number, docId: number): Promise<Blob>;
+  // envios e coringa (J1308)
+  situacaoEnvios(): Promise<SituacaoEnvios>;
+  catalogoCoringa(): Promise<CatalogoCoringa>;
+  opcoesCoringa(coringa: string, busca?: string): Promise<OpcoesCoringa>;
+  sugestoesCoringa(linhas: LinhaDeclaracao[]): Promise<Record<string, string>>;
+  envios(): Promise<{ envios: EnvioPortal[]; proximoCursor: string | null }>;
+  envio(id: number): Promise<EnvioPortal>;
+  criarEnvio(corpo: CorpoNovoEnvio, chave: string): Promise<EnvioPortal>;
+  salvarDeclaracao(id: number, corpo: CorpoDeclaracao): Promise<EnvioPortal>;
+  confirmarEnvio(id: number, chave: string): Promise<EnvioPortal>;
 }
 
 /** Chave de idempotência: um UUID novo por ação do usuário (a API pede 8–200 caracteres [A-Za-z0-9_.:-]). */
@@ -365,7 +490,7 @@ export function criarPortalApi(
 
   async function chamar<T>(
     caminho: string,
-    init: { metodo?: "GET" | "POST"; corpo?: unknown; chave?: string } = {},
+    init: { metodo?: "GET" | "POST" | "PUT"; corpo?: unknown; chave?: string } = {},
   ): Promise<T> {
     const token = await obterToken();
     if (!token) throw new PortalApiErro(401, null, "Sessão expirada. Entre novamente.");
@@ -435,7 +560,52 @@ export function criarPortalApi(
         throw new PortalApiErro(resp.status, null, "Não foi possível baixar o documento.");
       return resp.blob();
     },
+    // envios e coringa (J1308)
+    situacaoEnvios: () => chamar<SituacaoEnvios>("/envios/situacao"),
+    catalogoCoringa: async () => {
+      const r = await chamar<{
+        disponivel?: boolean;
+        coringas?: CoringaCatalogo[];
+        aviso?: string | null;
+      }>("/envios/coringa/catalogo");
+      return {
+        disponivel: r.disponivel !== false,
+        coringas: r.coringas ?? [],
+        aviso: r.aviso ?? null,
+      };
+    },
+    // Contrato v1.1 §3.2: o código do coringa vai no caminho, não na query.
+    opcoesCoringa: (coringa, busca) => {
+      const q = new URLSearchParams({ limite: "50" });
+      if (busca && busca.trim()) q.set("busca", busca.trim().slice(0, 80));
+      return chamar<OpcoesCoringa>(
+        `/envios/coringa/${encodeURIComponent(coringa)}/opcoes?${q.toString()}`,
+      );
+    },
+    sugestoesCoringa: async (linhas) =>
+      (
+        await chamar<{ sugestoes: Record<string, string> }>("/envios/coringa/sugestoes", {
+          metodo: "POST",
+          corpo: { linhas },
+        })
+      ).sugestoes,
+    envios: () => chamar("/envios?limite=50"),
+    envio: async (id) => normalizarEnvio(await chamar<EnvioResposta>(`/envios/${id}`)),
+    criarEnvio: async (corpo, chave) =>
+      normalizarEnvio(await post<EnvioResposta>("/envios", corpo, chave)),
+    salvarDeclaracao: async (id, corpo) =>
+      normalizarEnvio(
+        await chamar<EnvioResposta>(`/envios/${id}/coringa`, { metodo: "PUT", corpo }),
+      ),
+    confirmarEnvio: async (id, chave) =>
+      normalizarEnvio(await post<EnvioResposta>(`/envios/${id}/confirmar`, {}, chave)),
   };
+}
+
+/** Rotas de envio devolvem `{ ok, envio }`; aceitamos também o envio solto (contrato §3.7/§3.8 diz "envio"). */
+type EnvioResposta = EnvioPortal | { ok: true; envio: EnvioPortal };
+function normalizarEnvio(r: EnvioResposta): EnvioPortal {
+  return "envio" in r && r.envio ? r.envio : (r as EnvioPortal);
 }
 
 /** POST de cobrança devolve a Cobranca (às vezes embrulhada em `cobranca`); aceitamos as duas formas. */
