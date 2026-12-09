@@ -3,6 +3,15 @@
 // o quadro e o detalhe trazem dinheiro como texto "1234.50" (reais). POST sempre com Idempotency-Key.
 
 import { PORTAL_API_URL } from "@/lib/portal";
+import {
+  camposV2,
+  criarEnviosApiV2,
+  type CamposCabecalho,
+  type CamposEnvioV2,
+  type CorpoPadroes,
+  type PadroesCoringas,
+  type TipoArquivo,
+} from "@/lib/portal-api-v2";
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Tipos do contrato
@@ -268,7 +277,8 @@ export interface CorpoColeta {
   observacao?: string | null;
 }
 
-// --- Envios e coringa declarado (J1308, CRG-3). Contrato: mowig-api docs/portal/CONTRATO-CORINGA.md (versão 1, J1307).
+// --- Envios e coringa declarado (J1308, CRG-3). Contrato v1.1: mowig-api docs/portal/CONTRATO-CORINGA.md (J1307).
+// Contrato v2 (J1363, aditivo): campos e rotas novos em `portal-api-v2.ts` (J1364).
 export type SituacaoEnvio = "RASCUNHO" | "CONFIRMADO";
 
 export interface SituacaoEnvios {
@@ -344,7 +354,8 @@ export interface EventoEnvio {
   texto: string;
 }
 
-export interface EnvioPortal {
+/** Envio v1.1 + campos v2 (J1363). */
+export interface EnvioPortal extends CamposEnvioV2 {
   id: number;
   situacao: SituacaoEnvio;
   nome_arquivo: string;
@@ -362,11 +373,11 @@ export interface EnvioPortal {
   avisos?: string[];
 }
 
-export interface CorpoNovoEnvio {
+/** v2: `cabecalho_xml` opcional (o código nasce antes do XML) e campos de cabeçalho (VINC-6). */
+export interface CorpoNovoEnvio extends CamposCabecalho {
   nome_arquivo: string;
-  cabecalho_xml: string;
+  cabecalho_xml?: string;
   tem_coringa: boolean;
-  ordem_compra?: string;
 }
 
 export interface CorpoDeclaracao {
@@ -413,7 +424,14 @@ const MENSAGENS: Record<string, string> = {
   ENVIO_NAO_LIBERADO:
     "O envio pelo portal ainda não está liberado para a sua loja. Fale com a Mowig.",
   CORINGA_DESCONHECIDO: "Este coringa não está no catálogo da Mowig. Escolha outro.",
-  CORINGA_SEM_DECLARACAO: "Declare o material real de ao menos um MDF coringa antes de confirmar.",
+  CORINGA_SEM_DECLARACAO: "Escolha o padrão de ao menos um coringa antes de confirmar.",
+  // contrato v2 (J1363)
+  CABECALHO_INVALIDO:
+    "Confira os dados do pedido: em assistência técnica, diga se é por conta da loja ou da indústria.",
+  ARQUIVO_INVALIDO: "Arquivo vazio, corrompido ou maior que 20 MB. Confira e envie de novo.",
+  CODIGO_INDISPONIVEL: "Não foi possível gerar o código de envio agora. Tente de novo.",
+  ARQUIVO_INDISPONIVEL:
+    "O envio de arquivos está indisponível agora. Tente de novo em alguns minutos.",
 };
 
 export function mensagemDeErro(erro: unknown): string {
@@ -471,6 +489,11 @@ export interface PortalApi {
   criarEnvio(corpo: CorpoNovoEnvio, chave: string): Promise<EnvioPortal>;
   salvarDeclaracao(id: number, corpo: CorpoDeclaracao): Promise<EnvioPortal>;
   confirmarEnvio(id: number, chave: string): Promise<EnvioPortal>;
+  // contrato v2 (J1363 → J1364)
+  padroesCoringa(): Promise<PadroesCoringas>;
+  salvarCabecalho(id: number, corpo: CamposCabecalho): Promise<EnvioPortal>;
+  salvarPadroes(id: number, corpo: CorpoPadroes): Promise<EnvioPortal>;
+  enviarArquivo(id: number, tipo: TipoArquivo, arquivo: File): Promise<EnvioPortal>;
 }
 
 /** Chave de idempotência: um UUID novo por ação do usuário (a API pede 8–200 caracteres [A-Za-z0-9_.:-]). */
@@ -589,7 +612,15 @@ export function criarPortalApi(
           corpo: { linhas },
         })
       ).sugestoes,
-    envios: () => chamar("/envios?limite=50"),
+    envios: async () => {
+      const r = await chamar<{ envios?: EnvioPortal[]; proximoCursor?: string | null }>(
+        "/envios?limite=50",
+      );
+      return {
+        envios: (r.envios ?? []).map((e) => normalizarEnvio(e)),
+        proximoCursor: r.proximoCursor ?? null,
+      };
+    },
     envio: async (id) => normalizarEnvio(await chamar<EnvioResposta>(`/envios/${id}`)),
     criarEnvio: async (corpo, chave) =>
       normalizarEnvio(await post<EnvioResposta>("/envios", corpo, chave)),
@@ -599,13 +630,16 @@ export function criarPortalApi(
       ),
     confirmarEnvio: async (id, chave) =>
       normalizarEnvio(await post<EnvioResposta>(`/envios/${id}/confirmar`, {}, chave)),
+    // contrato v2 (J1363): padrões, cabeçalho e arquivo.
+    ...criarEnviosApiV2<EnvioPortal>(chamar, (r) => normalizarEnvio(r as EnvioResposta)),
   };
 }
 
 /** Rotas de envio devolvem `{ ok, envio }`; aceitamos também o envio solto (contrato §3.7/§3.8 diz "envio"). */
 type EnvioResposta = EnvioPortal | { ok: true; envio: EnvioPortal };
 function normalizarEnvio(r: EnvioResposta): EnvioPortal {
-  return "envio" in r && r.envio ? r.envio : (r as EnvioPortal);
+  const e = "envio" in r && r.envio ? r.envio : (r as EnvioPortal);
+  return camposV2({ ...e, declaracao: e.declaracao ?? [] });
 }
 
 /** POST de cobrança devolve a Cobranca (às vezes embrulhada em `cobranca`); aceitamos as duas formas. */
