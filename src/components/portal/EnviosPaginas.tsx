@@ -1,34 +1,67 @@
-// Portal do Parceiro (J1308, CRG-3) — ENVIOS: enviar um projeto (rótulo + cabeçalho do XML com a ImportKey) e declarar os
-// coringas (qual material real cada MDF coringa vira). Contrato: mowig-api docs/portal/CONTRATO-CORINGA.md (versão 1, J1307).
-// A API decide quem pode enviar (papel + loja piloto), o catálogo, as opções (só ativos do mesmo tipo e espessura) e a validade.
-// O valor do pedido não muda (CRG-3.4): nada aqui lê ou mostra preço. O arquivo binário não trafega aqui (contrato §8).
-import { useEffect, useMemo, useState } from "react";
+// Portal do Parceiro (J1308, CRG-3; J1364, contrato v2 da J1363) — ENVIOS: registrar um projeto (um envio = um .promob = um
+// pedido), receber o CÓDIGO DE ENVIO gerado pela API (VINC-2/3/4) para colar no Promob antes de exportar, informar o
+// cabeçalho pelo portal (VINC-6), anexar o .promob e o XML, e escolher o PADRÃO de cada coringa (CRG-3.11 a 3.13).
+// A API decide quem pode enviar, os padrões, a derivação e a validade; o navegador nunca gera código. O valor do pedido não
+// muda (CRG-3.4): nada aqui lê ou mostra preço. Rotas e corpos v2: `portal-api-v2.ts`.
+import { useState, type ChangeEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { usePortalApi } from "@/components/portal/PortalCasca";
-import { Aviso, Pilula } from "@/components/portal/ui";
+import { usePortalApi, usePortalMe } from "@/components/portal/PortalCasca";
+import { Aviso, BotaoCopiar, Pilula } from "@/components/portal/ui";
 import {
   dataHoraBr,
   mensagemDeErro,
   novaChaveIdempotencia,
   PortalApiErro,
-  type CoringaCatalogo,
   type EnvioPortal,
 } from "@/lib/portal-api";
 import {
-  ehMdf,
+  exigePorConta,
+  instrucaoCodigoEnvio,
+  LIMITE_ARQUIVO_BYTES,
+  LIMITE_OBSERVACAO,
+  pareceCodigoEnvio,
+  POR_CONTA,
+  TIPOS_ENVIO,
+  type CoringaComPadroes,
+  type EmissorEnvio,
+  type ItemDerivacao,
+  type PorConta,
+  type TipoArquivo,
+  type TipoEnvio,
+} from "@/lib/portal-api-v2";
+import {
+  AVISO_CADASTRO_VAZIO,
+  AVISO_OUTRO_PADRAO,
+  AVISO_SEM_EQUIVALENTE,
+  cabecalhoDoEnvio,
+  cabecalhoParaSalvar,
+  cabecalhoVazio,
+  camposDoCabecalho,
+  cnpjBr,
+  derivacaoDoCoringa,
+  LIMITE_OUTRO_PADRAO,
   lerCabecalhoXml,
-  linhasDoEnvio,
-  montarDeclaracao,
+  linhaPadraoVazia,
+  linhasDosPadroes,
+  montarPadroes,
+  OUTRO_PADRAO,
+  padroesMudaram,
   pareceXmlPromob,
   pendenciasDoEnvio,
-  problemasDaDeclaracao,
+  problemasDoCabecalho,
+  problemasDosPadroes,
+  ROTULO_OUTRO_PADRAO,
   ROTULO_POR,
   ROTULO_SITUACAO_ENVIO,
-  rotuloCoringa,
+  rotuloCoringaV2,
+  rotuloItemDerivado,
+  tamanhoArquivo,
+  textoDoPadrao,
   textoSemLiberacao,
   tomDoEnvio,
-  type LinhaForm,
+  type CabecalhoForm,
+  type LinhaPadrao,
 } from "@/lib/portal-envios";
 
 function useSituacaoEnvios() {
@@ -48,6 +81,161 @@ function Desligado() {
       O envio de projetos pelo portal ainda não está disponível. Continue enviando por e-mail à
       Mowig.
     </Aviso>
+  );
+}
+
+const ROTULO_TIPO: Record<string, string> = Object.fromEntries(
+  TIPOS_ENVIO.map((t) => [t.valor, t.rotulo]),
+);
+const ROTULO_POR_CONTA: Record<string, string> = Object.fromEntries(
+  POR_CONTA.map((t) => [t.valor, t.rotulo]),
+);
+
+/** CRG-1.3: o lojista altera até confirmar; depois, só leitura (mesmo que a API devolva `editavel` por engano). */
+function podeEditar(e: Pick<EnvioPortal, "editavel" | "situacao">): boolean {
+  return e.editavel && e.situacao === "RASCUNHO";
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// CÓDIGO DE ENVIO (VINC-2/3/4): só mostra e copia o que a API gerou.
+// ---------------------------------------------------------------------------------------------------------------------
+export function CodigoEnvio({
+  codigo,
+  compacto = false,
+}: {
+  codigo: string | null;
+  compacto?: boolean;
+}) {
+  if (!pareceCodigoEnvio(codigo)) {
+    return compacto ? null : (
+      <p className="portal-meta" data-testid="codigo-envio-ausente">
+        Este envio não tem código de envio (registrado antes da versão nova do portal). A Mowig
+        confere o vínculo do projeto.
+      </p>
+    );
+  }
+  return (
+    <div
+      className={`portal-codigo-envio${compacto ? " portal-codigo-envio-compacto" : ""}`}
+      data-testid="codigo-envio"
+    >
+      <span className="portal-rotulo">Código de envio</span>
+      <div className="portal-codigo-envio-linha">
+        <code className="portal-codigo-envio-valor" translate="no" data-testid="codigo-envio-valor">
+          {codigo}
+        </code>
+        <BotaoCopiar
+          texto={codigo}
+          rotulo="Copiar"
+          rotuloAcessivel={`Copiar código de envio ${codigo}`}
+          secundario={compacto}
+        />
+      </div>
+      <p className="portal-codigo-envio-instrucao" data-testid="codigo-envio-instrucao">
+        {instrucaoCodigoEnvio()}
+      </p>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Emissor e cabeçalho (VINC-6)
+// ---------------------------------------------------------------------------------------------------------------------
+function useEmissorLogado(): EmissorEnvio {
+  const me = usePortalMe();
+  return { cnpj: me.cliente.cnpj, razao_social: me.cliente.razaoSocial };
+}
+
+/** CNPJ e razão social do emissor logado: somente leitura. */
+function EmissorLeitura({ emissor }: { emissor: EmissorEnvio }) {
+  return (
+    <div className="portal-emissor" data-testid="emissor">
+      <label className="portal-campo">
+        <span>CNPJ do emissor</span>
+        <input value={cnpjBr(emissor.cnpj)} readOnly aria-readonly="true" tabIndex={-1} />
+      </label>
+      <label className="portal-campo">
+        <span>Razão social</span>
+        <input value={emissor.razao_social ?? "—"} readOnly aria-readonly="true" tabIndex={-1} />
+      </label>
+      <p className="portal-meta">
+        Vêm do cadastro da sua loja na Mowig. Para mudar, fale com o Comercial.
+      </p>
+    </div>
+  );
+}
+
+/** Campos editáveis do cabeçalho (novo envio e envio em RASCUNHO). */
+function CamposCabecalhoForm({
+  valor,
+  aoMudar,
+}: {
+  valor: CabecalhoForm;
+  aoMudar: (p: Partial<CabecalhoForm>) => void;
+}) {
+  return (
+    <>
+      <label className="portal-campo">
+        <span>Tipo do envio</span>
+        <select
+          value={valor.tipo}
+          onChange={(e) => aoMudar({ tipo: e.target.value as TipoEnvio | "" })}
+        >
+          <option value="">Escolha o tipo…</option>
+          {TIPOS_ENVIO.map((t) => (
+            <option key={t.valor} value={t.valor}>
+              {t.rotulo}
+            </option>
+          ))}
+        </select>
+      </label>
+      {exigePorConta(valor.tipo) && (
+        <label className="portal-campo">
+          <span>Por conta de</span>
+          <select
+            value={valor.porConta}
+            onChange={(e) => aoMudar({ porConta: e.target.value as PorConta | "" })}
+          >
+            <option value="">Escolha quem paga…</option>
+            {POR_CONTA.map((t) => (
+              <option key={t.valor} value={t.valor}>
+                {t.rotulo}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <label className="portal-campo">
+        <span>Ordem de compra (opcional)</span>
+        <input
+          value={valor.oc}
+          maxLength={60}
+          autoComplete="off"
+          onChange={(e) => aoMudar({ oc: e.target.value })}
+        />
+      </label>
+      <label className="portal-campo">
+        <span>Observação (opcional)</span>
+        <textarea
+          value={valor.observacao}
+          maxLength={LIMITE_OBSERVACAO}
+          rows={3}
+          aria-describedby="obs-ajuda"
+          onChange={(e) => aoMudar({ observacao: e.target.value })}
+        />
+      </label>
+      <p className="portal-meta" id="obs-ajuda">
+        Recado para a Mowig. Instruções de produção vão no próprio projeto.
+      </p>
+      <label className="portal-opcao">
+        <input
+          type="checkbox"
+          checked={valor.consumidorFinal}
+          onChange={(e) => aoMudar({ consumidorFinal: e.target.checked })}
+        />
+        <span>Tem consumidor final (financiamento ou faturamento direto)</span>
+      </label>
+    </>
   );
 }
 
@@ -90,19 +278,22 @@ export function EnviosPagina() {
             {lista.data && lista.data.envios.length > 0 && (
               <ul className="portal-lista-envios" data-testid="lista-envios">
                 {lista.data.envios.map((e) => (
-                  <li key={e.id} className="portal-envio-linha">
-                    <Link
-                      to="/portal/envio/$id"
-                      params={{ id: String(e.id) }}
-                      className="portal-link"
-                    >
-                      {e.nome_arquivo}
-                    </Link>
-                    <span className="portal-meta">
-                      {e.ordem_compra ? `${e.ordem_compra} · ` : ""}
-                      {dataHoraBr(e.criado_em)}
-                      {e.pedido ? ` · pedido ${e.pedido}` : ""}
-                    </span>
+                  <li key={e.id} className="portal-envio-linha" data-testid={`envio-${e.id}`}>
+                    <div className="portal-envio-ident">
+                      <Link
+                        to="/portal/envio/$id"
+                        params={{ id: String(e.id) }}
+                        className="portal-link"
+                      >
+                        {e.nome_arquivo}
+                      </Link>
+                      <span className="portal-meta">
+                        {e.ordem_compra ? `${e.ordem_compra} · ` : ""}
+                        {dataHoraBr(e.criado_em)}
+                        {e.pedido ? ` · pedido ${e.pedido}` : ""}
+                      </span>
+                    </div>
+                    <CodigoEnvio codigo={e.codigo_envio} compacto />
                     <Pilula tom={tomDoEnvio(e)}>{ROTULO_SITUACAO_ENVIO[e.situacao]}</Pilula>
                   </li>
                 ))}
@@ -119,40 +310,27 @@ function NovoEnvio() {
   const api = usePortalApi();
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const [promob, setPromob] = useState<File | null>(null);
-  const [xml, setXml] = useState<File | null>(null);
-  const [oc, setOc] = useState("");
+  const emissor = useEmissorLogado();
+  const [nome, setNome] = useState("");
+  const [cab, setCab] = useState<CabecalhoForm>(cabecalhoVazio);
   const [temCoringa, setTemCoringa] = useState<boolean | null>(null);
   const [erroLocal, setErroLocal] = useState<string | null>(null);
 
   const criar = useMutation({
-    mutationFn: async () => {
-      if (!promob || !xml || temCoringa === null)
-        throw new PortalApiErro(0, null, "Escolha o projeto, o XML e diga se há coringa.");
-      const cabecalho = await lerCabecalhoXml(xml);
-      if (!pareceXmlPromob(cabecalho))
-        throw new PortalApiErro(
-          0,
-          null,
-          "Este arquivo não parece o XML do Promob. Escolha o XML do projeto.",
-        );
-      return api.criarEnvio(
+    mutationFn: () =>
+      api.criarEnvio(
         {
-          nome_arquivo: promob.name.slice(0, 200),
-          cabecalho_xml: cabecalho,
-          tem_coringa: temCoringa,
-          ...(oc.trim() ? { ordem_compra: oc.trim().slice(0, 60) } : {}),
+          nome_arquivo: nome.trim().slice(0, 200),
+          tem_coringa: temCoringa === true,
+          ...camposDoCabecalho(cab),
         },
         novaChaveIdempotencia(),
-      );
-    },
+      ),
     onSuccess: async (envio) => {
       await qc.invalidateQueries({ queryKey: ["portal", "envios"] });
       await navigate({ to: "/portal/envio/$id", params: { id: String(envio.id) } });
     },
   });
-
-  const pronto = promob !== null && xml !== null && temCoringa !== null;
 
   return (
     <form
@@ -161,46 +339,38 @@ function NovoEnvio() {
       onSubmit={(ev) => {
         ev.preventDefault();
         setErroLocal(null);
-        if (!pronto) {
-          setErroLocal("Escolha o projeto, o XML e diga se há coringa.");
+        const problemas = [
+          !nome.trim() ? "Informe o nome do projeto." : null,
+          ...problemasDoCabecalho(cab),
+          temCoringa === null ? "Diga se o projeto tem coringa." : null,
+        ].filter((p): p is string => p !== null);
+        if (problemas.length > 0) {
+          setErroLocal(problemas.join(" "));
           return;
         }
         if (!criar.isPending) criar.mutate();
       }}
     >
       <h2 id="novo-envio">Novo envio</h2>
+      <p className="portal-meta">
+        Registre o projeto aqui primeiro. O portal gera o código de envio: cole no Promob, exporte e
+        depois anexe o .promob e o XML no envio.
+      </p>
+      <EmissorLeitura emissor={emissor} />
       <label className="portal-campo">
-        <span>Projeto (.promob)</span>
+        <span>Nome do projeto</span>
         <input
-          type="file"
-          accept=".promob"
-          onChange={(e) => setPromob(e.target.files?.[0] ?? null)}
-        />
-        <span className="portal-meta">
-          Por enquanto o arquivo segue também por e-mail à Mowig; aqui registramos o projeto e os
-          coringas.
-        </span>
-      </label>
-      <label className="portal-campo">
-        <span>XML do projeto</span>
-        <input
-          type="file"
-          accept=".xml,text/xml"
-          onChange={(e) => setXml(e.target.files?.[0] ?? null)}
-        />
-        <span className="portal-meta">
-          Usamos só a identificação do projeto que está no início do XML.
-        </span>
-      </label>
-      <label className="portal-campo">
-        <span>Ordem de compra (opcional)</span>
-        <input
-          value={oc}
-          maxLength={60}
+          value={nome}
+          maxLength={200}
           autoComplete="off"
-          onChange={(e) => setOc(e.target.value)}
+          aria-describedby="nome-ajuda"
+          onChange={(e) => setNome(e.target.value)}
         />
       </label>
+      <p className="portal-meta" id="nome-ajuda">
+        Um envio = um arquivo .promob = um pedido. Use o nome do ambiente ou do arquivo.
+      </p>
+      <CamposCabecalhoForm valor={cab} aoMudar={(p) => setCab((c) => ({ ...c, ...p }))} />
       <fieldset className="portal-opcoes" aria-label="O projeto tem coringa?">
         <legend className="portal-rotulo">O projeto tem coringa?</legend>
         <label className="portal-opcao">
@@ -234,7 +404,7 @@ function NovoEnvio() {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// ENVIO (declaração dos coringas, confirmar, trilha)
+// ENVIO (código, cabeçalho, arquivos, padrões dos coringas, confirmar, trilha)
 // ---------------------------------------------------------------------------------------------------------------------
 export function EnvioPagina({ id }: { id: number }) {
   const api = usePortalApi();
@@ -265,6 +435,7 @@ export function EnvioPagina({ id }: { id: number }) {
 
 function DetalheEnvio({ envio }: { envio: EnvioPortal }) {
   const pendencias = pendenciasDoEnvio(envio);
+  const editavel = podeEditar(envio);
   return (
     <>
       <div className="portal-titulo-linha">
@@ -272,29 +443,222 @@ function DetalheEnvio({ envio }: { envio: EnvioPortal }) {
         <Pilula tom={tomDoEnvio(envio)}>{ROTULO_SITUACAO_ENVIO[envio.situacao]}</Pilula>
       </div>
       <p className="portal-meta">
-        {envio.ordem_compra ? `${envio.ordem_compra} · ` : ""}
         Registrado em {dataHoraBr(envio.criado_em)}
         {envio.confirmado_em ? ` · confirmado em ${dataHoraBr(envio.confirmado_em)}` : ""}
         {envio.pedido ? ` · pedido ${envio.pedido}` : " · pedido ainda não vinculado"}
       </p>
+      <section className="portal-painel" aria-label="Código de envio">
+        <CodigoEnvio codigo={envio.codigo_envio} />
+      </section>
       {pendencias.map((p) => (
         <Aviso key={p} tipo="info">
           {p}
         </Aviso>
       ))}
-      {envio.editavel ? <DeclaracaoEditavel envio={envio} /> : <DeclaracaoLeitura envio={envio} />}
+      {editavel ? <CabecalhoEditavel envio={envio} /> : <CabecalhoLeitura envio={envio} />}
+      <Arquivos envio={envio} editavel={editavel} />
+      {editavel ? <PadroesEditaveis envio={envio} /> : <CoringasLeitura envio={envio} />}
       <Trilha envio={envio} />
     </>
   );
 }
 
-function DeclaracaoLeitura({ envio }: { envio: EnvioPortal }) {
+function CabecalhoLeitura({ envio }: { envio: EnvioPortal }) {
+  const logado = useEmissorLogado();
+  return (
+    <section className="portal-painel" aria-labelledby="cab-envio">
+      <h2 id="cab-envio">Dados do pedido</h2>
+      <EmissorLeitura emissor={envio.emissor ?? logado} />
+      <dl className="portal-dados" data-testid="cabecalho-envio">
+        <dt>Tipo</dt>
+        <dd>
+          {envio.tipo ? (ROTULO_TIPO[envio.tipo] ?? envio.tipo) : "—"}
+          {envio.por_conta
+            ? ` · por conta da ${ROTULO_POR_CONTA[envio.por_conta] ?? envio.por_conta}`
+            : ""}
+        </dd>
+        <dt>Ordem de compra</dt>
+        <dd>{envio.ordem_compra ?? "—"}</dd>
+        <dt>Observação</dt>
+        <dd>{envio.observacao ?? "—"}</dd>
+        <dt>Consumidor final</dt>
+        <dd>{envio.consumidor_final ? "Sim" : "Não"}</dd>
+      </dl>
+    </section>
+  );
+}
+
+function CabecalhoEditavel({ envio }: { envio: EnvioPortal }) {
+  const api = usePortalApi();
+  const qc = useQueryClient();
+  const logado = useEmissorLogado();
+  const [cab, setCab] = useState<CabecalhoForm>(() => cabecalhoDoEnvio(envio));
+  const problemas = problemasDoCabecalho(cab);
+  const salvar = useMutation({
+    mutationFn: () => api.salvarCabecalho(envio.id, cabecalhoParaSalvar(cab)),
+    onSuccess: async (novo) => {
+      qc.setQueryData(["portal", "envios", envio.id], novo);
+      await qc.invalidateQueries({ queryKey: ["portal", "envios", "lista"] });
+    },
+  });
+  return (
+    <section className="portal-painel portal-form-envio" aria-labelledby="cab-envio">
+      <h2 id="cab-envio">Dados do pedido</h2>
+      <EmissorLeitura emissor={envio.emissor ?? logado} />
+      <CamposCabecalhoForm valor={cab} aoMudar={(p) => setCab((c) => ({ ...c, ...p }))} />
+      {problemas.length > 0 && (
+        <ul className="portal-lista-info">
+          {problemas.map((p) => (
+            <li key={p} className="portal-meta">
+              {p}
+            </li>
+          ))}
+        </ul>
+      )}
+      {salvar.isError && <Aviso tipo="erro">{mensagemDeErro(salvar.error)}</Aviso>}
+      {salvar.isSuccess && <Aviso tipo="ok">Dados do pedido salvos.</Aviso>}
+      <div className="portal-acoes">
+        <button
+          type="button"
+          className="portal-botao portal-botao-secundario"
+          disabled={problemas.length > 0 || salvar.isPending}
+          onClick={() => salvar.mutate()}
+        >
+          {salvar.isPending ? "Salvando…" : "Salvar dados do pedido"}
+        </button>
+      </div>
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Arquivos (.promob e XML) — PUT cru, bucket privado
+// ---------------------------------------------------------------------------------------------------------------------
+const ROTULO_ARQUIVO: Record<string, string> = { PROMOB: "Projeto (.promob)", XML: "XML" };
+
+function Arquivos({ envio, editavel }: { envio: EnvioPortal; editavel: boolean }) {
+  const api = usePortalApi();
+  const qc = useQueryClient();
+  const [erroLocal, setErroLocal] = useState<string | null>(null);
+  const enviar = useMutation({
+    mutationFn: async ({ tipo, arquivo }: { tipo: TipoArquivo; arquivo: File }) => {
+      if (arquivo.size > LIMITE_ARQUIVO_BYTES)
+        throw new PortalApiErro(0, null, "Arquivo maior que 20 MB. Fale com a Mowig.");
+      if (tipo === "XML" && !pareceXmlPromob(await lerCabecalhoXml(arquivo)))
+        throw new PortalApiErro(
+          0,
+          null,
+          "Este arquivo não parece o XML do Promob. Escolha o XML do projeto.",
+        );
+      return api.enviarArquivo(envio.id, tipo, arquivo);
+    },
+    onSuccess: (novo) => qc.setQueryData(["portal", "envios", envio.id], novo),
+  });
+  const escolher = (tipo: TipoArquivo) => (e: ChangeEvent<HTMLInputElement>) => {
+    setErroLocal(null);
+    const arquivo = e.target.files?.[0];
+    e.target.value = "";
+    if (!arquivo) return;
+    if (tipo === "PROMOB" && !/\.promob$/i.test(arquivo.name)) {
+      setErroLocal("Escolha o arquivo .promob do projeto.");
+      return;
+    }
+    enviar.mutate({ tipo, arquivo });
+  };
+  const erroEnvio =
+    enviar.error instanceof PortalApiErro && enviar.error.status === 413
+      ? "Arquivo maior que 20 MB. Fale com a Mowig."
+      : enviar.error
+        ? enviar.error instanceof PortalApiErro && enviar.error.status === 0
+          ? enviar.error.message
+          : mensagemDeErro(enviar.error)
+        : null;
+  return (
+    <section className="portal-painel" aria-labelledby="arquivos-envio">
+      <h2 id="arquivos-envio">Arquivos do projeto</h2>
+      {envio.arquivos.length === 0 ? (
+        <p className="portal-meta">Nenhum arquivo anexado.</p>
+      ) : (
+        <ul className="portal-lista-info" data-testid="arquivos">
+          {envio.arquivos.map((a) => (
+            <li key={`${a.tipo}-${a.sha256}`}>
+              <span className="portal-rotulo">{ROTULO_ARQUIVO[a.tipo] ?? a.tipo}</span>{" "}
+              <span>{a.nome}</span>{" "}
+              <span className="portal-meta">
+                · {tamanhoArquivo(a.tamanho)} · {dataHoraBr(a.em)}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {editavel && (
+        <>
+          <p className="portal-meta">
+            Depois de colar o código no Promob e exportar, anexe os dois arquivos. Até 20 MB cada.
+            Reenviar substitui o anterior.
+          </p>
+          <div className="portal-arquivos-acoes">
+            <label className="portal-campo">
+              <span>Anexar projeto (.promob)</span>
+              <input
+                type="file"
+                accept=".promob"
+                disabled={enviar.isPending}
+                onChange={escolher("PROMOB")}
+              />
+            </label>
+            <label className="portal-campo">
+              <span>Anexar XML do projeto</span>
+              <input
+                type="file"
+                accept=".xml,text/xml"
+                disabled={enviar.isPending}
+                onChange={escolher("XML")}
+              />
+            </label>
+          </div>
+          {enviar.isPending && <p className="portal-meta">Enviando arquivo…</p>}
+          {enviar.isSuccess && !enviar.isPending && <Aviso tipo="ok">Arquivo anexado.</Aviso>}
+          {(erroLocal ?? erroEnvio) && <Aviso tipo="erro">{erroLocal ?? erroEnvio}</Aviso>}
+        </>
+      )}
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Coringas v2: padrão uma vez por coringa (CRG-3.11), OUTRO PADRÃO (CRG-3.13), cadastro vazio (CRG-3.12a)
+// ---------------------------------------------------------------------------------------------------------------------
+function CoringasLeitura({ envio }: { envio: EnvioPortal }) {
+  const api = usePortalApi();
+  const catalogo = useQuery({
+    queryKey: ["portal", "envios", "padroes"],
+    queryFn: () => api.padroesCoringa(),
+    enabled: envio.padroes.length > 0,
+    retry: false,
+    staleTime: 5 * 60_000,
+  });
+  const coringas = catalogo.data?.coringas ?? [];
   return (
     <section className="portal-painel" aria-labelledby="dec-leitura">
       <h2 id="dec-leitura">Coringas declarados</h2>
       {!envio.tem_coringa && <p className="portal-meta">Projeto sem coringa.</p>}
-      {envio.tem_coringa && envio.declaracao.length === 0 && (
+      {envio.tem_coringa && envio.padroes.length === 0 && envio.declaracao.length === 0 && (
         <p className="portal-meta">Nenhum coringa declarado.</p>
+      )}
+      {envio.padroes.length > 0 && (
+        <ul className="portal-lista-info" data-testid="padroes-leitura">
+          {envio.padroes.map((p) => {
+            const c = coringas.find((x) => x.coringa === p.coringa);
+            return (
+              <li key={p.coringa}>
+                <span className="portal-rotulo">{c ? rotuloCoringaV2(c) : p.coringa}</span>
+                <span> → {textoDoPadrao(p, coringas)}</span>
+                <ListaDerivacao itens={derivacaoDoCoringa(envio, p.coringa)} />
+              </li>
+            );
+          })}
+        </ul>
       )}
       {envio.declaracao.length > 0 && (
         <ul className="portal-lista-info" data-testid="declaracao-leitura">
@@ -321,43 +685,37 @@ function DeclaracaoLeitura({ envio }: { envio: EnvioPortal }) {
   );
 }
 
-function DeclaracaoEditavel({ envio }: { envio: EnvioPortal }) {
+function PadroesEditaveis({ envio }: { envio: EnvioPortal }) {
   const api = usePortalApi();
   const qc = useQueryClient();
   const catalogo = useQuery({
-    queryKey: ["portal", "envios", "catalogo"],
-    queryFn: () => api.catalogoCoringa(),
+    queryKey: ["portal", "envios", "padroes"],
+    queryFn: () => api.padroesCoringa(),
     retry: false,
     staleTime: 5 * 60_000,
   });
-  const mdfs = useMemo(() => (catalogo.data?.coringas ?? []).filter(ehMdf), [catalogo.data]);
+  const coringas = catalogo.data?.coringas ?? [];
   const catalogoAviso =
     catalogo.data && !catalogo.data.disponivel
       ? (catalogo.data.aviso ??
         "A lista de coringas está indisponível no momento. Tente mais tarde.")
       : null;
 
+  const salvos = linhasDosPadroes(envio);
   const [temCoringa, setTemCoringa] = useState(envio.tem_coringa);
-  const [linhas, setLinhas] = useState<LinhaForm[]>(() => {
-    const salvas = linhasDoEnvio(envio);
-    return salvas.length > 0 ? salvas : envio.tem_coringa ? [{ coringa: "", real: "" }] : [];
-  });
+  const [linhas, setLinhas] = useState<LinhaPadrao[]>(() =>
+    salvos.length > 0 ? salvos : envio.tem_coringa ? [linhaPadraoVazia()] : [],
+  );
   const [confirmando, setConfirmando] = useState(false);
-  const problemas = problemasDaDeclaracao(temCoringa, linhas);
+  const problemas = problemasDosPadroes(temCoringa, linhas);
+  const mudou = padroesMudaram(envio.tem_coringa, salvos, temCoringa, linhas);
 
   const salvar = useMutation({
-    mutationFn: () =>
-      api.salvarDeclaracao(envio.id, montarDeclaracao(temCoringa, linhas, envio.versao)),
+    mutationFn: () => api.salvarPadroes(envio.id, montarPadroes(temCoringa, linhas, envio.versao)),
     onSuccess: (novo) => qc.setQueryData(["portal", "envios", envio.id], novo),
   });
   const confirmar = useMutation({
-    mutationFn: async () => {
-      const salvo = await api.salvarDeclaracao(
-        envio.id,
-        montarDeclaracao(temCoringa, linhas, envio.versao),
-      );
-      return api.confirmarEnvio(salvo.id, novaChaveIdempotencia());
-    },
+    mutationFn: () => api.confirmarEnvio(envio.id, novaChaveIdempotencia()),
     onSuccess: async (novo) => {
       qc.setQueryData(["portal", "envios", envio.id], novo);
       await qc.invalidateQueries({ queryKey: ["portal", "envios", "lista"] });
@@ -365,7 +723,7 @@ function DeclaracaoEditavel({ envio }: { envio: EnvioPortal }) {
     },
   });
 
-  const mudarLinha = (i: number, l: Partial<LinhaForm>) =>
+  const mudarLinha = (i: number, l: Partial<LinhaPadrao>) =>
     setLinhas((atual) => atual.map((x, k) => (k === i ? { ...x, ...l } : x)));
 
   return (
@@ -380,7 +738,7 @@ function DeclaracaoEditavel({ envio }: { envio: EnvioPortal }) {
             checked={temCoringa}
             onChange={() => {
               setTemCoringa(true);
-              if (linhas.length === 0) setLinhas([{ coringa: "", real: "" }]);
+              if (linhas.length === 0) setLinhas([linhaPadraoVazia()]);
             }}
           />
           <span>Sim</span>
@@ -399,8 +757,9 @@ function DeclaracaoEditavel({ envio }: { envio: EnvioPortal }) {
       {temCoringa && (
         <>
           <p className="portal-meta">
-            Para cada MDF coringa do projeto, escolha o material real. Fita e tapa-furo seguem a cor
-            do MDF escolhido. O valor do pedido não muda.
+            Escolha o padrão uma vez por coringa e salve. O sistema mostra a chapa de cada
+            espessura, a fita e o tapa-furo que vai usar; você confere e confirma. O valor do pedido
+            não muda.
           </p>
           {catalogo.isPending && <p className="portal-meta">Carregando coringas…</p>}
           {catalogo.isError && <Aviso tipo="erro">{mensagemDeErro(catalogo.error)}</Aviso>}
@@ -411,8 +770,9 @@ function DeclaracaoEditavel({ envio }: { envio: EnvioPortal }) {
                 key={i}
                 indice={i}
                 linha={l}
-                mdfs={mdfs}
+                coringas={coringas}
                 usados={linhas.filter((_, k) => k !== i).map((x) => x.coringa)}
+                derivacao={mudou ? null : derivacaoDoCoringa(envio, l.coringa)}
                 aoMudar={(p) => mudarLinha(i, p)}
                 aoRemover={() => setLinhas((a) => a.filter((_, k) => k !== i))}
               />
@@ -421,15 +781,11 @@ function DeclaracaoEditavel({ envio }: { envio: EnvioPortal }) {
           <button
             type="button"
             className="portal-botao portal-botao-secundario"
-            onClick={() => setLinhas((a) => [...a, { coringa: "", real: "" }])}
-            disabled={linhas.length >= mdfs.length && mdfs.length > 0}
+            onClick={() => setLinhas((a) => [...a, linhaPadraoVazia()])}
+            disabled={linhas.length >= coringas.length && coringas.length > 0}
           >
             Adicionar coringa
           </button>
-          <Derivados linhas={linhas} />
-          <p className="portal-meta">
-            Não achou o padrão na lista? Fale com o Comercial da Mowig antes de confirmar.
-          </p>
         </>
       )}
 
@@ -442,9 +798,14 @@ function DeclaracaoEditavel({ envio }: { envio: EnvioPortal }) {
           ))}
         </ul>
       )}
+      {problemas.length === 0 && mudou && (
+        <p className="portal-meta" data-testid="salvar-antes">
+          Salve para ver o que o sistema vai usar antes de confirmar.
+        </p>
+      )}
       {salvar.isError && <Aviso tipo="erro">{mensagemDeErro(salvar.error)}</Aviso>}
       {confirmar.isError && <Aviso tipo="erro">{mensagemDeErro(confirmar.error)}</Aviso>}
-      {salvar.isSuccess && !salvar.isPending && <Aviso tipo="ok">Declaração salva.</Aviso>}
+      {salvar.isSuccess && !salvar.isPending && <Aviso tipo="ok">Padrões salvos.</Aviso>}
 
       {!confirmando ? (
         <div className="portal-acoes">
@@ -454,12 +815,12 @@ function DeclaracaoEditavel({ envio }: { envio: EnvioPortal }) {
             disabled={problemas.length > 0 || salvar.isPending}
             onClick={() => salvar.mutate()}
           >
-            {salvar.isPending ? "Salvando…" : "Salvar rascunho"}
+            {salvar.isPending ? "Salvando…" : "Salvar e ver derivação"}
           </button>
           <button
             type="button"
             className="portal-botao"
-            disabled={problemas.length > 0}
+            disabled={problemas.length > 0 || mudou}
             onClick={() => setConfirmando(true)}
           >
             Confirmar envio
@@ -468,8 +829,8 @@ function DeclaracaoEditavel({ envio }: { envio: EnvioPortal }) {
       ) : (
         <div className="portal-confirmar" role="group" aria-label="Confirmar envio">
           <p>
-            Depois de confirmar, a loja não altera mais os coringas. Mudanças só pelo Comercial ou
-            PCP da Mowig.
+            Depois de confirmar, a loja não altera mais o envio. Mudanças só pelo Comercial ou PCP
+            da Mowig.
           </p>
           <div className="portal-acoes">
             <button
@@ -497,35 +858,27 @@ function DeclaracaoEditavel({ envio }: { envio: EnvioPortal }) {
 function LinhaCoringa({
   indice,
   linha,
-  mdfs,
+  coringas,
   usados,
+  derivacao,
   aoMudar,
   aoRemover,
 }: {
   indice: number;
-  linha: LinhaForm;
-  mdfs: CoringaCatalogo[];
+  linha: LinhaPadrao;
+  coringas: CoringaComPadroes[];
   usados: string[];
-  aoMudar: (l: Partial<LinhaForm>) => void;
+  /** Derivação salva desta linha; nulo quando a tela tem mudança não salva. */
+  derivacao: ItemDerivacao[] | null;
+  aoMudar: (l: Partial<LinhaPadrao>) => void;
   aoRemover: () => void;
 }) {
-  const api = usePortalApi();
-  const [busca, setBusca] = useState("");
-  const [buscaAplicada, setBuscaAplicada] = useState("");
-  useEffect(() => {
-    const t = window.setTimeout(() => setBuscaAplicada(busca), 300);
-    return () => window.clearTimeout(t);
-  }, [busca]);
-  const opcoes = useQuery({
-    queryKey: ["portal", "envios", "opcoes", linha.coringa, buscaAplicada],
-    queryFn: () => api.opcoesCoringa(linha.coringa, buscaAplicada),
-    enabled: linha.coringa !== "",
-    retry: false,
-    staleTime: 60_000,
-  });
-  const lista = opcoes.data?.opcoes ?? [];
-  const opcoesIndisponiveis = opcoes.data?.disponivel === false;
-  const realFora = linha.real && !lista.some((o) => o.valor === linha.real);
+  const atual = coringas.find((c) => c.coringa === linha.coringa);
+  const padroes = atual?.padroes ?? [];
+  // CRG-3.12a: cadastro vazio = só OUTRO PADRÃO, como estado tratado.
+  const cadastroVazio = atual !== undefined && padroes.length === 0;
+  const ehOutro = linha.padrao === OUTRO_PADRAO;
+  const padraoFora = linha.padrao && !ehOutro && !padroes.some((p) => p.padrao === linha.padrao);
   const n = indice + 1;
 
   return (
@@ -534,14 +887,15 @@ function LinhaCoringa({
         <span>Coringa {n}</span>
         <select
           value={linha.coringa}
-          onChange={(e) => aoMudar({ coringa: e.target.value, real: "" })}
+          onChange={(e) => aoMudar({ coringa: e.target.value, padrao: "", outro: "" })}
         >
           <option value="">Escolha o coringa…</option>
-          {mdfs
-            .filter((c) => c.codigo === linha.coringa || !usados.includes(c.codigo))
+          {linha.coringa && !atual && <option value={linha.coringa}>{linha.coringa}</option>}
+          {coringas
+            .filter((c) => c.coringa === linha.coringa || !usados.includes(c.coringa))
             .map((c) => (
-              <option key={c.codigo} value={c.codigo}>
-                {rotuloCoringa(c)}
+              <option key={c.coringa} value={c.coringa}>
+                {rotuloCoringaV2(c)}
               </option>
             ))}
         </select>
@@ -549,37 +903,53 @@ function LinhaCoringa({
       {linha.coringa && (
         <>
           <label className="portal-campo">
-            <span>Buscar padrão (opcional)</span>
-            <input
-              value={busca}
-              maxLength={80}
-              autoComplete="off"
-              onChange={(e) => setBusca(e.target.value)}
-            />
-          </label>
-          <label className="portal-campo">
-            <span>Material real</span>
-            <select value={linha.real} onChange={(e) => aoMudar({ real: e.target.value })}>
-              <option value="">Escolha o material…</option>
-              {realFora && <option value={linha.real}>{linha.real}</option>}
-              {lista.map((o) => (
-                <option key={o.valor} value={o.valor}>
-                  {o.nome}
+            <span>Padrão</span>
+            <select
+              value={linha.padrao}
+              aria-describedby={cadastroVazio ? `vazio-${n}` : undefined}
+              onChange={(e) => aoMudar({ padrao: e.target.value })}
+            >
+              <option value="">Escolha o padrão…</option>
+              {padraoFora && <option value={linha.padrao}>{linha.padrao}</option>}
+              {padroes.map((p) => (
+                <option key={p.padrao} value={p.padrao}>
+                  {p.nome}
                 </option>
               ))}
+              {(atual?.outro_padrao ?? true) && (
+                <option value={OUTRO_PADRAO}>{ROTULO_OUTRO_PADRAO}</option>
+              )}
             </select>
-            {opcoes.isPending && <span className="portal-meta">Carregando padrões…</span>}
-            {opcoes.isError && <span className="portal-meta">{mensagemDeErro(opcoes.error)}</span>}
-            {opcoesIndisponiveis && (
-              <span className="portal-meta">
-                {opcoes.data?.aviso ??
-                  "Lista de padrões indisponível no momento. Tente mais tarde."}
-              </span>
-            )}
-            {opcoes.data && !opcoesIndisponiveis && lista.length === 0 && (
-              <span className="portal-meta">Nenhum padrão encontrado para este coringa.</span>
-            )}
           </label>
+          {cadastroVazio && (
+            <p className="portal-meta portal-campo-largo" id={`vazio-${n}`}>
+              {AVISO_CADASTRO_VAZIO}
+            </p>
+          )}
+          {ehOutro && (
+            <>
+              <label className="portal-campo portal-campo-largo">
+                <span>Descreva o outro padrão</span>
+                <input
+                  value={linha.outro}
+                  maxLength={LIMITE_OUTRO_PADRAO}
+                  autoComplete="off"
+                  placeholder="Fabricante, nome e cor"
+                  aria-describedby={`outro-${n}`}
+                  onChange={(e) => aoMudar({ outro: e.target.value })}
+                />
+              </label>
+              <p className="portal-meta portal-campo-largo" id={`outro-${n}`}>
+                {AVISO_OUTRO_PADRAO}
+              </p>
+            </>
+          )}
+          {derivacao && derivacao.length > 0 && (
+            <div className="portal-derivados portal-campo-largo" aria-live="polite">
+              <h3 className="portal-rotulo">O sistema vai usar</h3>
+              <ListaDerivacao itens={derivacao} />
+            </div>
+          )}
         </>
       )}
       <button type="button" className="portal-botao-link" onClick={aoRemover}>
@@ -589,38 +959,28 @@ function LinhaCoringa({
   );
 }
 
-/** Fita e tapa-furo que o sistema deriva pela cor do MDF escolhido (contrato §3.3): só mostra, não grava. */
-function Derivados({ linhas }: { linhas: LinhaForm[] }) {
-  const api = usePortalApi();
-  const completas = linhas.filter((l) => l.coringa && l.real);
-  const chave = completas.map((l) => `${l.coringa}=${l.real}`).join("|");
-  const sugestoes = useQuery({
-    queryKey: ["portal", "envios", "sugestoes", chave],
-    queryFn: () =>
-      api.sugestoesCoringa(completas.map((l) => ({ coringa: l.coringa, real: l.real }))),
-    enabled: completas.length > 0,
-    retry: false,
-  });
-  if (completas.length === 0) return null;
-  const pares = Object.entries(sugestoes.data ?? {});
+/** CRG-3.11: o que a API derivou do padrão (chapa por espessura, fita, tapa-furo). SEM EQUIVALENTE = aviso. */
+function ListaDerivacao({ itens }: { itens: ItemDerivacao[] }) {
+  if (itens.length === 0) return null;
+  const semEquivalente = itens.some((i) => i.situacao === "SEM_EQUIVALENTE");
   return (
-    <div className="portal-derivados" aria-live="polite">
-      <h3 className="portal-rotulo">Fita e tapa-furo que seguem a cor</h3>
-      {sugestoes.isPending && <p className="portal-meta">Calculando…</p>}
-      {sugestoes.isError && <p className="portal-meta">{mensagemDeErro(sugestoes.error)}</p>}
-      {sugestoes.data && pares.length === 0 && (
-        <p className="portal-meta">Nenhuma troca automática; a Mowig confere fita e tapa-furo.</p>
-      )}
-      {pares.length > 0 && (
-        <ul className="portal-lista-info" data-testid="derivados">
-          {pares.map(([de, para]) => (
-            <li key={de}>
-              <span className="portal-rotulo">{de}</span> → {para}
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
+    <>
+      <ul className="portal-lista-info" data-testid="derivacao">
+        {itens.map((i) => (
+          <li key={`${i.coringa}-${i.item}`}>
+            <span className="portal-rotulo">{rotuloItemDerivado(i)}</span>{" "}
+            {i.situacao === "SEM_EQUIVALENTE" ? (
+              <span className="portal-sem-equivalente">SEM EQUIVALENTE</span>
+            ) : i.situacao === "OUTRO_PADRAO" ? (
+              <span className="portal-meta">aguarda cadastro do OUTRO PADRÃO</span>
+            ) : (
+              <span>→ {i.real_descricao ?? i.real}</span>
+            )}
+          </li>
+        ))}
+      </ul>
+      {semEquivalente && <p className="portal-meta">{AVISO_SEM_EQUIVALENTE}</p>}
+    </>
   );
 }
 

@@ -43,13 +43,25 @@ export async function copiarTexto(texto: string): Promise<boolean> {
   }
 }
 
-export function BotaoCopiar({ texto, rotulo }: { texto: string; rotulo: string }) {
+export function BotaoCopiar({
+  texto,
+  rotulo,
+  rotuloAcessivel,
+  secundario = false,
+}: {
+  texto: string;
+  rotulo: string;
+  /** Nome acessível quando há vários botões iguais na tela (ex.: "Copiar código de envio 7K2…"). */
+  rotuloAcessivel?: string;
+  secundario?: boolean;
+}) {
   const [copiado, setCopiado] = useState<"nao" | "sim" | "falhou">("nao");
   return (
     <>
       <button
         type="button"
-        className="portal-botao"
+        className={secundario ? "portal-botao portal-botao-secundario" : "portal-botao"}
+        aria-label={rotuloAcessivel}
         onClick={() =>
           void copiarTexto(texto).then((ok) => {
             setCopiado(ok ? "sim" : "falhou");
