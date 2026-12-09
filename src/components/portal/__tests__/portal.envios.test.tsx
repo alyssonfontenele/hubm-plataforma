@@ -29,7 +29,12 @@ vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ signOut: vi.fn(asyn
 import { PortalApiProvider, PortalMeProvider } from "@/components/portal/PortalCasca";
 import { EnvioPagina, EnviosPagina } from "@/components/portal/EnviosPaginas";
 import { PortalApiErro, type EnvioPortal, type PortalApi, type PortalMe } from "@/lib/portal-api";
-import { camposV2, type CoringaComPadroes, type ItemDerivacao } from "@/lib/portal-api-v2";
+import {
+  camposV2,
+  padraoSalvo,
+  type CoringaComPadroes,
+  type ItemDerivacao,
+} from "@/lib/portal-api-v2";
 import {
   CODIGO_NA_ORDEM_DE_COMPRA,
   INSTRUCAO_CODIGO_ENVIO,
@@ -43,6 +48,7 @@ import {
   AVISO_SEM_ARQUIVO,
   AVISO_SEM_EQUIVALENTE,
   cabecalhoVazio,
+  cabecalhoParaSalvar,
   camposDoCabecalho,
   montarPadroes,
   OUTRO_PADRAO,
@@ -240,7 +246,8 @@ function apiDuble(s: Partial<PortalApi> = {}): PortalApi {
       envio({
         versao: 2,
         tem_coringa: corpo.tem_coringa,
-        padroes: corpo.padroes,
+        // como a API: devolve o padrão salvo com `outro_padrao` booleano e `nome`
+        padroes: corpo.padroes.map(padraoSalvo),
         derivacao: DERIVACAO.filter((d) =>
           corpo.padroes.some(
             (p: { coringa: string; padrao?: string }) => p.coringa === d.coringa && p.padrao,
@@ -421,7 +428,10 @@ describe("tela ENVIO (declaração)", () => {
   it("confirmar pede a segunda confirmação e confirma só o que está salvo", async () => {
     const api = apiDuble({
       envio: vi.fn(async () =>
-        envio({ padroes: [{ coringa: "012", padrao: "GIA" }], derivacao: DERIVACAO }),
+        envio({
+          padroes: [{ coringa: "012", padrao: "GIA", nome: "Padrão Exemplo", outro_padrao: false }],
+          derivacao: DERIVACAO,
+        }),
       ),
     });
     montar(<EnvioPagina id={41} />, api);
@@ -646,9 +656,12 @@ describe("cabeçalho do envio (VINC-6)", () => {
     fireEvent.change(oc, { target: { value: "OC-88" } });
     fireEvent.click(screen.getByText("Salvar dados do pedido"));
     await waitFor(() =>
+      // contrato v2.0 §2.3: no PUT, ausente mantém e `null` limpa; a tela manda o formulário inteiro (vazio = null)
       expect(api.salvarCabecalho).toHaveBeenCalledWith(41, {
         tipo: "VENDA",
         ordem_compra: "OC-88",
+        por_conta: null,
+        observacao: null,
         consumidor_final: false,
       }),
     );
@@ -672,10 +685,9 @@ describe("cabeçalho do envio (VINC-6)", () => {
 });
 
 describe("arquivos do envio (PUT cru)", () => {
-  it("anexa o .promob e mostra na lista; sem arquivo, o aviso SEM_ARQUIVO", async () => {
-    const api = apiDuble({
-      envio: vi.fn(async () => envio({ avisos: ["SEM_ARQUIVO"] })),
-    });
+  // contrato v2 atualizado (02:55Z): sem aviso SEM_ARQUIVO; a falta vem de `arquivos` (vigente por tipo), só em RASCUNHO
+  it("anexa o .promob e mostra na lista; sem .promob e XML, o aviso de arquivo pendente", async () => {
+    const api = apiDuble();
     montar(<EnvioPagina id={41} />, api);
     expect(await screen.findByText(AVISO_SEM_ARQUIVO)).toBeTruthy();
     const arquivo = new File(["conteudo"], "COZINHA EXEMPLO.promob");
@@ -766,7 +778,9 @@ describe("coringa v2 (CRG-3.11 a 3.13, CRG-1.3)", () => {
       apiDuble({
         envio: vi.fn(async () =>
           envio({
-            padroes: [{ coringa: "012", padrao: "GIA" }],
+            padroes: [
+              { coringa: "012", padrao: "GIA", nome: "Padrão Exemplo", outro_padrao: false },
+            ],
             pendencias: ["SEM_EQUIVALENTE"],
             derivacao: [
               DERIVACAO[0],
@@ -789,7 +803,14 @@ describe("coringa v2 (CRG-3.11 a 3.13, CRG-1.3)", () => {
           envio({
             situacao: "CONFIRMADO",
             editavel: true,
-            padroes: [{ coringa: "012", outro_padrao: "Fabricante X Carvalho Claro" }],
+            padroes: [
+              {
+                coringa: "012",
+                padrao: null,
+                nome: "Fabricante X Carvalho Claro",
+                outro_padrao: true,
+              },
+            ],
           }),
         ),
       }),
@@ -802,5 +823,62 @@ describe("coringa v2 (CRG-3.11 a 3.13, CRG-1.3)", () => {
     expect(screen.queryByLabelText("Coringa 1")).toBeNull();
     expect(screen.queryByLabelText("Anexar projeto (.promob)")).toBeNull();
     expect(screen.getByTestId("codigo-envio-valor").textContent).toBe("7K2M9QX4B");
+  });
+});
+
+describe("arquivos: aviso de pendência pelos arquivos vigentes", () => {
+  const arq = (tipo: string) => ({
+    tipo,
+    nome: `x.${tipo}`,
+    tamanho: 1,
+    sha256: "c".repeat(64),
+    em: "",
+  });
+  it("some com .promob e XML; não aparece depois de confirmado", () => {
+    const base = { trilha: [], import_key: null, avisos: [], codigo_envio: "7K2M9QX4B" };
+    expect(
+      pendenciasDoEnvio({ ...base, situacao: "RASCUNHO", arquivos: [arq("PROMOB")] }),
+    ).toContain(AVISO_SEM_ARQUIVO);
+    expect(
+      pendenciasDoEnvio({ ...base, situacao: "RASCUNHO", arquivos: [arq("PROMOB"), arq("XML")] }),
+    ).not.toContain(AVISO_SEM_ARQUIVO);
+    expect(pendenciasDoEnvio({ ...base, situacao: "CONFIRMADO", arquivos: [] })).not.toContain(
+      AVISO_SEM_ARQUIVO,
+    );
+  });
+});
+
+describe("cabeçalho no PUT (contrato v2.0 §2.3)", () => {
+  it("campo esvaziado vai null; por conta fora de AT vai null (o contrato recusa por_conta fora de AT)", () => {
+    expect(
+      cabecalhoParaSalvar({
+        tipo: "VENDA",
+        porConta: "LOJA",
+        oc: "  ",
+        observacao: "",
+        consumidorFinal: true,
+      }),
+    ).toEqual({
+      tipo: "VENDA",
+      ordem_compra: null,
+      por_conta: null,
+      observacao: null,
+      consumidor_final: true,
+    });
+    expect(
+      cabecalhoParaSalvar({
+        tipo: "AT",
+        porConta: "INDUSTRIA",
+        oc: "OC 1",
+        observacao: " x ",
+        consumidorFinal: false,
+      }),
+    ).toEqual({
+      tipo: "AT",
+      ordem_compra: "OC 1",
+      por_conta: "INDUSTRIA",
+      observacao: "x",
+      consumidor_final: false,
+    });
   });
 });

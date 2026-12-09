@@ -35,6 +35,7 @@ import {
   AVISO_OUTRO_PADRAO,
   AVISO_SEM_EQUIVALENTE,
   cabecalhoDoEnvio,
+  cabecalhoParaSalvar,
   cabecalhoVazio,
   camposDoCabecalho,
   cnpjBr,
@@ -494,7 +495,7 @@ function CabecalhoEditavel({ envio }: { envio: EnvioPortal }) {
   const [cab, setCab] = useState<CabecalhoForm>(() => cabecalhoDoEnvio(envio));
   const problemas = problemasDoCabecalho(cab);
   const salvar = useMutation({
-    mutationFn: () => api.salvarCabecalho(envio.id, camposDoCabecalho(cab)),
+    mutationFn: () => api.salvarCabecalho(envio.id, cabecalhoParaSalvar(cab)),
     onSuccess: async (novo) => {
       qc.setQueryData(["portal", "envios", envio.id], novo);
       await qc.invalidateQueries({ queryKey: ["portal", "envios", "lista"] });
@@ -542,7 +543,7 @@ function Arquivos({ envio, editavel }: { envio: EnvioPortal; editavel: boolean }
   const enviar = useMutation({
     mutationFn: async ({ tipo, arquivo }: { tipo: TipoArquivo; arquivo: File }) => {
       if (arquivo.size > LIMITE_ARQUIVO_BYTES)
-        throw new PortalApiErro(0, null, "Arquivo maior que 21 MB. Fale com a Mowig.");
+        throw new PortalApiErro(0, null, "Arquivo maior que 20 MB. Fale com a Mowig.");
       if (tipo === "XML" && !pareceXmlPromob(await lerCabecalhoXml(arquivo)))
         throw new PortalApiErro(
           0,
@@ -566,7 +567,7 @@ function Arquivos({ envio, editavel }: { envio: EnvioPortal; editavel: boolean }
   };
   const erroEnvio =
     enviar.error instanceof PortalApiErro && enviar.error.status === 413
-      ? "Arquivo maior que 21 MB. Fale com a Mowig."
+      ? "Arquivo maior que 20 MB. Fale com a Mowig."
       : enviar.error
         ? enviar.error instanceof PortalApiErro && enviar.error.status === 0
           ? enviar.error.message
@@ -593,7 +594,8 @@ function Arquivos({ envio, editavel }: { envio: EnvioPortal; editavel: boolean }
       {editavel && (
         <>
           <p className="portal-meta">
-            Depois de colar o código no Promob e exportar, anexe os dois arquivos. Até 21 MB cada.
+            Depois de colar o código no Promob e exportar, anexe os dois arquivos. Até 20 MB cada.
+            Reenviar substitui o anterior.
           </p>
           <div className="portal-arquivos-acoes">
             <label className="portal-campo">

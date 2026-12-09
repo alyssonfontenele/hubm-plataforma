@@ -193,7 +193,7 @@ function novoEnvio(id, extra) {
   return {
     id, situacao: "RASCUNHO", nome_arquivo: "PROJETO EXEMPLO", ordem_compra: null, import_key: null, tem_coringa: false,
     editavel: true, criado_em: "2026-12-08T14:00:00.000Z", confirmado_em: null, versao: 1, declaracao: [], pedido: null,
-    avisos: ["SEM_ARQUIVO"], codigo_envio: CODIGOS_FAKE[id % CODIGOS_FAKE.length], tipo: "VENDA", por_conta: null,
+    avisos: [], codigo_envio: CODIGOS_FAKE[id % CODIGOS_FAKE.length], tipo: "VENDA", por_conta: null,
     observacao: null, consumidor_final: false, emissor: { cnpj: "00000000000100", razao_social: "Loja Teste Comércio Ltda" },
     arquivos: [], padroes: [], derivacao: [], pendencias: [],
     trilha: [{ tipo: "CRIADO", em: "2026-12-08T14:00:00.000Z", por: "LOJISTA", texto: "Envio registrado." }],
@@ -205,8 +205,8 @@ function enviosIniciais() {
     novoEnvio(52, { nome_arquivo: "COZINHA EXEMPLO", ordem_compra: "OC 1201", tem_coringa: true }),
     novoEnvio(51, {
       nome_arquivo: "DORMITORIO EXEMPLO", ordem_compra: "OC 1188", situacao: "CONFIRMADO", editavel: false,
-      confirmado_em: "2026-12-07T18:20:00.000Z", tem_coringa: true, avisos: [], tipo: "AT", por_conta: "LOJA",
-      padroes: [{ coringa: "012", padrao: "GIA" }], derivacao: derivar([{ coringa: "012", padrao: "GIA" }]),
+      confirmado_em: "2026-12-07T18:20:00.000Z", tem_coringa: true, tipo: "AT", por_conta: "LOJA",
+      padroes: [{ coringa: "012", padrao: "GIA", nome: "Padrão Exemplo Claro", outro_padrao: false }], derivacao: derivar([{ coringa: "012", padrao: "GIA" }]),
       arquivos: [
         { tipo: "PROMOB", nome: "DORMITORIO EXEMPLO.promob", tamanho: 48211, sha256: "a".repeat(64), em: "2026-12-07T18:10:00.000Z" },
         { tipo: "XML", nome: "DORMITORIO EXEMPLO.xml", tamanho: 1830221, sha256: "b".repeat(64), em: "2026-12-07T18:11:00.000Z" },
@@ -409,7 +409,9 @@ async function portal(req, res, caminho, url) {
       Object.assign(e, { ordem_compra: corpo.ordem_compra ?? null, tipo: corpo.tipo ?? e.tipo, por_conta: corpo.por_conta ?? null, observacao: corpo.observacao ?? null, consumidor_final: corpo.consumidor_final === true });
     } else {
       e.tem_coringa = corpo.tem_coringa;
-      e.padroes = corpo.padroes;
+      e.padroes = corpo.padroes.map((p) => p.outro_padrao
+        ? { coringa: p.coringa, padrao: null, nome: p.outro_padrao, outro_padrao: true }
+        : { coringa: p.coringa, padrao: p.padrao, nome: PADROES_FAKE.find((c) => c.coringa === p.coringa)?.padroes.find((x) => x.padrao === p.padrao)?.nome ?? null, outro_padrao: false });
       e.derivacao = derivar(corpo.padroes);
       e.pendencias = [...new Set(e.derivacao.filter((d) => d.situacao !== "OK").map((d) => d.situacao))];
     }
@@ -419,15 +421,16 @@ async function portal(req, res, caminho, url) {
   if (req.method === "PUT" && (re = m(/^\/envios\/(\d+)\/arquivo$/))) {
     const e = envioPor(Number(re[1]));
     if (!e) return erro(res, 404, null, "não encontrado");
-    const partes = [];
-    for await (const p of req) partes.push(p);
-    const dados = Buffer.concat(partes);
-    const tipo = url.searchParams.get("tipo");
+    const corpo = await lerCorpo(req);
+    if (!corpo || !["PROMOB", "XML"].includes(corpo.tipo) || typeof corpo.conteudo_base64 !== "string")
+      return erro(res, 400, null, "requisição inválida");
+    const dados = Buffer.from(corpo.conteudo_base64, "base64");
+    if (dados.length === 0) return erro(res, 422, "ARQUIVO_INVALIDO", "Arquivo vazio.");
+    const tipo = corpo.tipo;
     e.arquivos = [...e.arquivos.filter((a) => a.tipo !== tipo), {
-      tipo, nome: url.searchParams.get("nome"), tamanho: dados.length,
+      tipo, nome: corpo.nome, tamanho: dados.length,
       sha256: createHash("sha256").update(dados).digest("hex"), em: new Date().toISOString(),
     }];
-    if (e.arquivos.length >= 2) e.avisos = [];
     return enviar(res, 201, { ok: true, arquivo: e.arquivos.at(-1), envio: e });
   }
   if (req.method === "POST" && (re = m(/^\/envios\/(\d+)\/confirmar$/))) {

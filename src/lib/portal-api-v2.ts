@@ -1,6 +1,6 @@
 // Portal do Parceiro (J1364) — contrato v2 dos envios (código de envio, cabeçalho pelo portal, arquivos, coringa v2).
-// Fonte: comentário da J1363 no mowig-api #1234 (2026-12-09T02:31Z, "rascunho estável"; doc `docs/portal/CONTRATO-PORTAL-V2.md`
-// na `j1363/portal-contrato-v2`). É ADITIVO sobre a v1.1 (J1307): as rotas v1.1 seguem em `portal-api.ts`; tudo o que é v2
+// Fonte: `docs/portal/CONTRATO-PORTAL-V2.md` v2.0 da J1363 (`j1363/portal-contrato-v2`) e o comentário no mowig-api #1234
+// (02:31Z, atualizado 02:55Z: arquivo em base64 no JSON; sem aviso SEM_ARQUIVO). É ADITIVO sobre a v1.1 (J1307): as rotas v1.1 seguem em `portal-api.ts`; tudo o que é v2
 // (rotas, corpos e respostas) vive SÓ aqui, para o alinhamento ser num arquivo. Decisões: VINC-2/3/4/6 (ERP_40A) e CRG-1.3,
 // CRG-3.11, 3.12a, 3.13 (ERP_10D).
 
@@ -8,7 +8,8 @@
 export const CONTRATO_ENVIOS_V2 = {
   versao: "2",
   estado: "REAL" as "PROVISORIO" | "REAL",
-  fonte: "mowig-api #1234, J1363, 2026-12-09T02:31Z",
+  fonte:
+    "mowig-api docs/portal/CONTRATO-PORTAL-V2.md v2.0 (J1363); #1234 atualizado 2026-12-09T02:55Z",
 };
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -64,12 +65,15 @@ export function exigePorConta(tipo: TipoEnvio | "" | null | undefined): boolean 
 /** Limite da observação no contrato (≤ 600). */
 export const LIMITE_OBSERVACAO = 600;
 
-/** Corpo do PUT /envios/:id/cabecalho (todos opcionais) e campos de cabeçalho do POST /envios. */
+/**
+ * Campos de cabeçalho do POST /envios (ausente = sem valor) e corpo do PUT /envios/:id/cabecalho (ausente mantém, `null`
+ * limpa). `por_conta` só em AT e AT_ESPECIAL (fora deles = 422 CABECALHO_INVALIDO).
+ */
 export interface CamposCabecalho {
-  ordem_compra?: string;
+  ordem_compra?: string | null;
   tipo?: TipoEnvio;
-  por_conta?: PorConta;
-  observacao?: string;
+  por_conta?: PorConta | null;
+  observacao?: string | null;
   consumidor_final?: boolean;
 }
 
@@ -80,10 +84,20 @@ export interface EmissorEnvio {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Arquivos (bucket privado; PUT cru, ≤ 21 MiB)
+// Arquivos (bucket privado; JSON com base64, arquivo ≤ 20 MB; reenviar = nova versão)
 // ---------------------------------------------------------------------------------------------------------------------
 export type TipoArquivo = "PROMOB" | "XML";
-export const LIMITE_ARQUIVO_BYTES = 21 * 1024 * 1024;
+export const LIMITE_ARQUIVO_BYTES = 20 * 1024 * 1024;
+
+/** Conteúdo do arquivo em base64 (sem o prefixo `data:`), para o corpo JSON do PUT …/arquivo. */
+export async function arquivoEmBase64(arquivo: Blob): Promise<string> {
+  const bytes = new Uint8Array(await arquivo.arrayBuffer());
+  let binario = "";
+  const passo = 0x8000;
+  for (let i = 0; i < bytes.length; i += passo)
+    binario += String.fromCharCode(...bytes.subarray(i, i + passo));
+  return btoa(binario);
+}
 
 export interface ArquivoEnvio {
   tipo: TipoArquivo | string;
@@ -125,9 +139,17 @@ export interface PadroesCoringas {
   aviso: string | null;
 }
 
-/** Linha do PUT …/padroes: um padrão do cadastro OU texto livre de OUTRO PADRÃO (CRG-3.13, ≤ 120). */
+/** Linha do PUT …/padroes: um padrão do cadastro OU texto livre de OUTRO PADRÃO (CRG-3.13, 1 a 120). */
 export type PadraoDeclarado =
   { coringa: string; padrao: string } | { coringa: string; outro_padrao: string };
+
+/** Padrão salvo, como vem no envio: `outro_padrao` booleano e `nome` (do padrão ou o texto do OUTRO PADRÃO). */
+export interface PadraoSalvo {
+  coringa: string;
+  padrao: string | null;
+  nome: string | null;
+  outro_padrao: boolean;
+}
 
 export interface CorpoPadroes {
   tem_coringa: boolean;
@@ -146,6 +168,8 @@ export interface ItemDerivacao {
   real: string | null;
   real_descricao: string | null;
   situacao: SituacaoDerivacao | string;
+  /** Em SEM_EQUIVALENTE: `NENHUM` ou `AMBIGUO`. */
+  detalhe?: string | null;
   texto_borda?: string | null;
 }
 
@@ -161,15 +185,33 @@ export interface CamposEnvioV2 {
   consumidor_final: boolean;
   emissor: EmissorEnvio | null;
   arquivos: ArquivoEnvio[];
-  /** Padrões declarados (mesma forma do PUT). */
-  padroes: PadraoDeclarado[];
+  /** Padrões salvos (um por coringa). */
+  padroes: PadraoSalvo[];
   derivacao: ItemDerivacao[];
   /** `OUTRO_PADRAO`, `SEM_EQUIVALENTE`. */
   pendencias: string[];
 }
 
+/** Normaliza um padrão salvo (aceita também a forma do PUT, com `outro_padrao` em texto). */
+export function padraoSalvo(
+  p: Partial<PadraoSalvo> & { coringa: string; outro_padrao?: boolean | string | null },
+): PadraoSalvo {
+  if (typeof p.outro_padrao === "string" && p.outro_padrao)
+    return { coringa: p.coringa, padrao: null, nome: p.outro_padrao, outro_padrao: true };
+  return {
+    coringa: p.coringa,
+    padrao: p.padrao ?? null,
+    nome: p.nome ?? null,
+    outro_padrao: p.outro_padrao === true,
+  };
+}
+
 /** Completa os campos v2 ausentes (envio antigo, v1.1) sem inventar código. */
-export function camposV2<T extends Partial<CamposEnvioV2>>(e: T): T & CamposEnvioV2 {
+export function camposV2<
+  T extends Partial<Omit<CamposEnvioV2, "padroes">> & {
+    padroes?: Parameters<typeof padraoSalvo>[0][];
+  },
+>(e: T): Omit<T, "padroes"> & CamposEnvioV2 {
   return {
     ...e,
     codigo_envio: e.codigo_envio ?? null,
@@ -179,27 +221,25 @@ export function camposV2<T extends Partial<CamposEnvioV2>>(e: T): T & CamposEnvi
     consumidor_final: e.consumidor_final === true,
     emissor: e.emissor ?? null,
     arquivos: e.arquivos ?? [],
-    padroes: e.padroes ?? [],
+    padroes: (e.padroes ?? []).map(padraoSalvo),
     derivacao: e.derivacao ?? [],
     pendencias: e.pendencias ?? [],
   };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Rotas v2. `chamar` é o cliente JSON autenticado de `portal-api.ts`; `enviarCru` manda corpo binário.
+// Rotas v2. `chamar` é o cliente JSON autenticado de `portal-api.ts`.
 // ---------------------------------------------------------------------------------------------------------------------
 export type Chamar = <T>(
   caminho: string,
   init?: { metodo?: "GET" | "POST" | "PUT"; corpo?: unknown; chave?: string },
 ) => Promise<T>;
-export type EnviarCru = <T>(caminho: string, corpo: Blob) => Promise<T>;
 
 export const ROTAS_ENVIOS_V2 = {
   padroes: "/envios/coringa/padroes",
   cabecalho: (id: number) => `/envios/${id}/cabecalho`,
   padroesDoEnvio: (id: number) => `/envios/${id}/padroes`,
-  arquivo: (id: number, tipo: TipoArquivo, nome: string) =>
-    `/envios/${id}/arquivo?${new URLSearchParams({ tipo, nome: nome.slice(0, 200) }).toString()}`,
+  arquivo: (id: number) => `/envios/${id}/arquivo`,
 };
 
 /** Rotas v2 que devolvem o envio (`{ ok, envio }` ou solto); a normalização fica com quem chama. */
@@ -210,11 +250,7 @@ export interface EnviosApiV2<E> {
   enviarArquivo(id: number, tipo: TipoArquivo, arquivo: File): Promise<E>;
 }
 
-export function criarEnviosApiV2<E>(
-  chamar: Chamar,
-  enviarCru: EnviarCru,
-  normalizar: (r: unknown) => E,
-): EnviosApiV2<E> {
+export function criarEnviosApiV2<E>(chamar: Chamar, normalizar: (r: unknown) => E): EnviosApiV2<E> {
   return {
     padroesCoringa: async () => {
       const r = await chamar<{
@@ -239,6 +275,15 @@ export function criarEnviosApiV2<E>(
     salvarPadroes: async (id, corpo) =>
       normalizar(await chamar(ROTAS_ENVIOS_V2.padroesDoEnvio(id), { metodo: "PUT", corpo })),
     enviarArquivo: async (id, tipo, arquivo) =>
-      normalizar(await enviarCru(ROTAS_ENVIOS_V2.arquivo(id, tipo, arquivo.name), arquivo)),
+      normalizar(
+        await chamar(ROTAS_ENVIOS_V2.arquivo(id), {
+          metodo: "PUT",
+          corpo: {
+            tipo,
+            nome: arquivo.name.slice(0, 200),
+            conteudo_base64: await arquivoEmBase64(arquivo),
+          },
+        }),
+      ),
   };
 }

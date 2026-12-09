@@ -17,7 +17,9 @@ import {
   type CoringaComPadroes,
   type CorpoPadroes,
   type ItemDerivacao,
+  type ArquivoEnvio,
   type PadraoDeclarado,
+  type PadraoSalvo,
   type PorConta,
   type TipoEnvio,
 } from "@/lib/portal-api-v2";
@@ -121,12 +123,13 @@ export function linhasDoEnvio(e: Pick<EnvioPortal, "declaracao">): LinhaForm[] {
 }
 
 /**
- * Pendências que a Mowig sinaliza (CRG-3.8; v2: `pendencias` OUTRO_PADRAO e SEM_EQUIVALENTE, aviso SEM_ARQUIVO). O aviso de
+ * Pendências que a Mowig sinaliza (CRG-3.8; v2: `pendencias` OUTRO_PADRAO e SEM_EQUIVALENTE; falta de
+ * arquivo pelos `arquivos`, só em RASCUNHO). O aviso de
  * ImportKey só vale para envio sem código de envio (v1.1): na v2 o código liga o XML sozinho (VINC-5).
  */
 export function pendenciasDoEnvio(
   e: Pick<EnvioPortal, "trilha" | "import_key" | "avisos"> &
-    Partial<Pick<EnvioPortal, "codigo_envio" | "pendencias">>,
+    Partial<Pick<EnvioPortal, "codigo_envio" | "pendencias" | "arquivos" | "situacao">>,
 ): string[] {
   const p: string[] = [];
   const tipos = new Set((e.trilha ?? []).map((t) => t.tipo as TipoEventoEnvio | string));
@@ -137,7 +140,8 @@ export function pendenciasDoEnvio(
   const pend = new Set(e.pendencias ?? []);
   if (pend.has("SEM_EQUIVALENTE")) p.push(AVISO_SEM_EQUIVALENTE);
   if (pend.has("OUTRO_PADRAO")) p.push(AVISO_OUTRO_PADRAO);
-  if ((e.avisos ?? []).includes("SEM_ARQUIVO")) p.push(AVISO_SEM_ARQUIVO);
+  if (e.situacao === "RASCUNHO" && e.arquivos && faltaArquivo(e.arquivos))
+    p.push(AVISO_SEM_ARQUIVO);
   if (!e.codigo_envio && (!e.import_key || (e.avisos ?? []).includes("SEM_IMPORT_KEY")))
     p.push(
       "Não lemos a identificação do projeto (ImportKey) no XML. A Mowig confere o coringa manualmente.",
@@ -229,10 +233,16 @@ export function montarPadroes(
 /** Os padrões salvos viram as linhas da tela. */
 export function linhasDosPadroes(e: Pick<EnvioPortal, "padroes">): LinhaPadrao[] {
   return e.padroes.map((d) =>
-    "outro_padrao" in d && d.outro_padrao
-      ? { coringa: d.coringa, padrao: OUTRO_PADRAO, outro: d.outro_padrao }
-      : { coringa: d.coringa, padrao: "padrao" in d ? d.padrao : "", outro: "" },
+    d.outro_padrao
+      ? { coringa: d.coringa, padrao: OUTRO_PADRAO, outro: d.nome ?? "" }
+      : { coringa: d.coringa, padrao: d.padrao ?? "", outro: "" },
   );
+}
+
+/** Falta o .promob ou o XML vigente? (Substitui o aviso SEM_ARQUIVO, que saiu do contrato.) */
+export function faltaArquivo(arquivos: Pick<ArquivoEnvio, "tipo">[]): boolean {
+  const tipos = new Set(arquivos.map((a) => a.tipo));
+  return !tipos.has("PROMOB") || !tipos.has("XML");
 }
 
 /** As linhas da tela mudaram desde o último salvar? (Só confirma o que viu derivado, CRG-3.11.) */
@@ -271,17 +281,17 @@ export function rotuloCoringaV2(
   return partes.join(" · ");
 }
 
-/** Texto do padrão declarado (leitura). */
+/** Texto do padrão salvo (leitura). */
 export function textoDoPadrao(
-  d: PadraoDeclarado,
+  d: PadraoSalvo,
   coringas: Pick<CoringaComPadroes, "coringa" | "padroes">[] = [],
 ): string {
-  if ("outro_padrao" in d && d.outro_padrao) return `OUTRO PADRÃO: ${d.outro_padrao}`;
-  const codigo = "padrao" in d ? d.padrao : "";
-  const nome = coringas
+  if (d.outro_padrao) return `OUTRO PADRÃO: ${d.nome ?? "—"}`;
+  const codigo = d.padrao ?? "";
+  const doCadastro = coringas
     .find((c) => c.coringa === d.coringa)
     ?.padroes.find((p) => p.padrao === codigo)?.nome;
-  return nome ?? codigo;
+  return d.nome ?? doCadastro ?? codigo;
 }
 
 const ROTULO_TIPO_ITEM: Record<string, string> = {
@@ -341,7 +351,22 @@ export function problemasDoCabecalho(c: CabecalhoForm): string[] {
   return p;
 }
 
-/** Campos do cabeçalho (POST /envios e PUT …/cabecalho). CNPJ e razão social nunca vão: vêm do emissor logado. */
+/**
+ * PUT …/cabecalho: manda todos os campos; vazio vai `null` (limpa) e `por_conta` fora de AT vai `null` (o contrato
+ * recusa por_conta fora de AT). CNPJ e razão social nunca vão.
+ */
+export function cabecalhoParaSalvar(c: CabecalhoForm): CamposCabecalho {
+  const corpo: CamposCabecalho = {
+    ordem_compra: c.oc.trim() ? c.oc.trim().slice(0, 60) : null,
+    por_conta: exigePorConta(c.tipo) && c.porConta ? c.porConta : null,
+    observacao: c.observacao.trim() ? c.observacao.trim().slice(0, LIMITE_OBSERVACAO) : null,
+    consumidor_final: c.consumidorFinal,
+  };
+  if (c.tipo) corpo.tipo = c.tipo;
+  return corpo;
+}
+
+/** Campos do cabeçalho no POST /envios (vazio = ausente). CNPJ e razão social nunca vão: vêm do emissor logado. */
 export function camposDoCabecalho(c: CabecalhoForm): CamposCabecalho {
   const corpo: CamposCabecalho = { consumidor_final: c.consumidorFinal };
   if (c.tipo) corpo.tipo = c.tipo;

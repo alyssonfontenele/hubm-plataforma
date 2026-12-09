@@ -428,6 +428,8 @@ const MENSAGENS: Record<string, string> = {
   // contrato v2 (J1363)
   CABECALHO_INVALIDO:
     "Confira os dados do pedido: em assistência técnica, diga se é por conta da loja ou da indústria.",
+  ARQUIVO_INVALIDO: "Arquivo vazio, corrompido ou maior que 20 MB. Confira e envie de novo.",
+  CODIGO_INDISPONIVEL: "Não foi possível gerar o código de envio agora. Tente de novo.",
   ARQUIVO_INDISPONIVEL:
     "O envio de arquivos está indisponível agora. Tente de novo em alguns minutos.",
 };
@@ -541,33 +543,6 @@ export function criarPortalApi(
     return json as T;
   }
 
-  /** PUT com corpo cru (arquivo do envio, v2): application/octet-stream, sem JSON. */
-  async function enviarCru<T>(caminho: string, corpo: Blob): Promise<T> {
-    const token = await obterToken();
-    if (!token) throw new PortalApiErro(401, null, "Sessão expirada. Entre novamente.");
-    let resp: Response;
-    try {
-      resp = await f(`${base}/v1/portal${caminho}`, {
-        method: "PUT",
-        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/octet-stream" },
-        body: corpo,
-      });
-    } catch {
-      throw new PortalApiErro(0, null, "Sem conexão com o servidor.");
-    }
-    let json: unknown = null;
-    try {
-      json = await resp.json();
-    } catch {
-      json = null;
-    }
-    if (!resp.ok) {
-      const o = (json ?? {}) as { codigo?: string; erro?: string };
-      throw new PortalApiErro(resp.status, o.codigo ?? null, o.erro ?? "Erro na solicitação.");
-    }
-    return json as T;
-  }
-
   const post = <T>(caminho: string, corpo: unknown, chave: string) =>
     chamar<T>(caminho, { metodo: "POST", corpo, chave });
 
@@ -656,7 +631,7 @@ export function criarPortalApi(
     confirmarEnvio: async (id, chave) =>
       normalizarEnvio(await post<EnvioResposta>(`/envios/${id}/confirmar`, {}, chave)),
     // contrato v2 (J1363): padrões, cabeçalho e arquivo.
-    ...criarEnviosApiV2<EnvioPortal>(chamar, enviarCru, (r) => normalizarEnvio(r as EnvioResposta)),
+    ...criarEnviosApiV2<EnvioPortal>(chamar, (r) => normalizarEnvio(r as EnvioResposta)),
   };
 }
 

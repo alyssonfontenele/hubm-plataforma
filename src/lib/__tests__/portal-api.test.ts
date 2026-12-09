@@ -369,7 +369,8 @@ describe("envios · contrato v2 (J1363 → J1364)", () => {
       { tem_coringa: true, padroes: [{ coringa: "012", outro_padrao: "Texto" }], versao: 2 },
     ]);
   });
-  it("arquivo: PUT cru octet-stream com tipo e nome na query; 413 vira PortalApiErro", async () => {
+  // contrato v2 atualizado (02:55Z): o arquivo vai em JSON { tipo, nome, conteudo_base64 } (antes PUT cru octet-stream)
+  it("arquivo: PUT JSON com tipo, nome e conteúdo em base64; 413 vira PortalApiErro", async () => {
     const { api, fetchImpl } = apiCom([
       respostaJson({ ok: true, arquivo: {}, envio: ENV }, 201),
       respostaJson({ ok: false, codigo: null, erro: "grande" }, 413),
@@ -377,13 +378,38 @@ describe("envios · contrato v2 (J1363 → J1364)", () => {
     const arq = new File(["abc"], "COZINHA 1.promob");
     await api.enviarArquivo(5, "PROMOB", arq);
     const c = chamada(fetchImpl, 0);
-    expect(c.url).toBe(`${BASE}/envios/5/arquivo?tipo=PROMOB&nome=COZINHA+1.promob`);
+    expect(c.url).toBe(`${BASE}/envios/5/arquivo`);
     expect(c.metodo).toBe("PUT");
-    expect(c.headers["Content-Type"]).toBe("application/octet-stream");
+    expect(c.headers["Content-Type"]).toBe("application/json");
     expect(c.headers.Authorization).toBe("Bearer jwt-teste");
-    expect(c.body).toBe(arq);
+    expect(c.corpoJson).toEqual({
+      tipo: "PROMOB",
+      nome: "COZINHA 1.promob",
+      conteudo_base64: "YWJj",
+    });
     await expect(api.enviarArquivo(5, "XML", new File(["x"], "a.xml"))).rejects.toMatchObject({
       status: 413,
     });
+  });
+  it("padrão salvo: outro_padrao booleano com nome; o texto do PUT também é aceito", async () => {
+    const { api } = apiCom([
+      respostaJson({
+        ok: true,
+        envio: {
+          ...ENV,
+          padroes: [
+            { coringa: "012", padrao: "GIA", nome: "Padrão A", outro_padrao: false },
+            { coringa: "016", padrao: null, nome: "Louro Exemplo", outro_padrao: true },
+            { coringa: "017", outro_padrao: "Texto livre" },
+          ],
+        },
+      }),
+    ]);
+    const e = await api.envio(5);
+    expect(e.padroes).toEqual([
+      { coringa: "012", padrao: "GIA", nome: "Padrão A", outro_padrao: false },
+      { coringa: "016", padrao: null, nome: "Louro Exemplo", outro_padrao: true },
+      { coringa: "017", padrao: null, nome: "Texto livre", outro_padrao: true },
+    ]);
   });
 });
