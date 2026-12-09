@@ -153,10 +153,74 @@ function coletasIniciais() {
   ];
 }
 
+// --- envios v2 (J1364; contrato da J1363 no mowig-api #1234). Dados sintéticos; códigos fixos (quem gera é a API).
+const PADROES_FAKE = [
+  {
+    coringa: "012", nome: "CURINGA 2 GRUPO 1", grupo: "1", outro_padrao: true,
+    itens: [
+      { codigo: "CUR.COR.18.012", tipo: "MDF", espessura: "18", largura: null },
+      { codigo: "CUR.COR.15.012", tipo: "MDF", espessura: "15", largura: null },
+      { codigo: "FTPVC122.012", tipo: "FITA", espessura: null, largura: "22" },
+    ],
+    padroes: [{ padrao: "GIA", nome: "Padrão Exemplo Claro" }, { padrao: "NOG", nome: "Padrão Exemplo Escuro" }],
+  },
+  {
+    coringa: "031", nome: "CURINGA 3 GRUPO 2", grupo: "2", outro_padrao: true,
+    itens: [{ codigo: "CUR.MAD.18.031", tipo: "MDF", espessura: "18", largura: null }],
+    padroes: [],
+  },
+];
+const CODIGOS_FAKE = ["7K2M9QX4B", "Q8W3N5R2T", "H4C7V2P9Z", "M3R8T6W1K"];
+function derivar(padroes) {
+  const out = [];
+  for (const p of padroes) {
+    const c = PADROES_FAKE.find((x) => x.coringa === p.coringa);
+    if (!c) continue;
+    const nome = c.padroes.find((x) => x.padrao === p.padrao)?.nome;
+    for (const i of c.itens) {
+      const semEq = p.padrao === "NOG" && i.espessura === "15";
+      out.push({
+        coringa: c.coringa, item: i.codigo, tipo: i.tipo, espessura: i.espessura, largura: i.largura,
+        real: p.outro_padrao || semEq ? null : `${i.codigo.replace(/\.\d+$/, "")}.${p.padrao}`,
+        real_descricao: p.outro_padrao || semEq ? null : `${i.tipo === "FITA" ? "Fita " : ""}${nome} ${i.espessura ?? i.largura}mm`,
+        situacao: p.outro_padrao ? "OUTRO_PADRAO" : semEq ? "SEM_EQUIVALENTE" : "OK",
+      });
+    }
+  }
+  return out;
+}
+function novoEnvio(id, extra) {
+  return {
+    id, situacao: "RASCUNHO", nome_arquivo: "PROJETO EXEMPLO", ordem_compra: null, import_key: null, tem_coringa: false,
+    editavel: true, criado_em: "2026-12-08T14:00:00.000Z", confirmado_em: null, versao: 1, declaracao: [], pedido: null,
+    avisos: ["SEM_ARQUIVO"], codigo_envio: CODIGOS_FAKE[id % CODIGOS_FAKE.length], tipo: "VENDA", por_conta: null,
+    observacao: null, consumidor_final: false, emissor: { cnpj: "00000000000100", razao_social: "Loja Teste Comércio Ltda" },
+    arquivos: [], padroes: [], derivacao: [], pendencias: [],
+    trilha: [{ tipo: "CRIADO", em: "2026-12-08T14:00:00.000Z", por: "LOJISTA", texto: "Envio registrado." }],
+    ...extra,
+  };
+}
+function enviosIniciais() {
+  return [
+    novoEnvio(52, { nome_arquivo: "COZINHA EXEMPLO", ordem_compra: "OC 1201", tem_coringa: true }),
+    novoEnvio(51, {
+      nome_arquivo: "DORMITORIO EXEMPLO", ordem_compra: "OC 1188", situacao: "CONFIRMADO", editavel: false,
+      confirmado_em: "2026-12-07T18:20:00.000Z", tem_coringa: true, avisos: [], tipo: "AT", por_conta: "LOJA",
+      padroes: [{ coringa: "012", padrao: "GIA" }], derivacao: derivar([{ coringa: "012", padrao: "GIA" }]),
+      arquivos: [
+        { tipo: "PROMOB", nome: "DORMITORIO EXEMPLO.promob", tamanho: 48211, sha256: "a".repeat(64), em: "2026-12-07T18:10:00.000Z" },
+        { tipo: "XML", nome: "DORMITORIO EXEMPLO.xml", tamanho: 1830221, sha256: "b".repeat(64), em: "2026-12-07T18:11:00.000Z" },
+      ],
+    }),
+  ];
+}
+
 let estado;
 function zerar() {
   estado = { seq: 1000000001, cobrancas: [], idem: new Map(), pagamento: new Map(), slots: criarSlots(), coletas: [], seqColeta: 400 };
   estado.coletas = coletasIniciais();
+  estado.envios = enviosIniciais();
+  estado.seqEnvio = 60;
 }
 zerar();
 
@@ -197,7 +261,7 @@ function cors(res, req) {
   res.setHeader("Access-Control-Allow-Origin", req.headers.origin ?? "*");
   res.setHeader("Vary", "Origin");
   res.setHeader("Access-Control-Allow-Headers", "authorization, content-type, idempotency-key, apikey, x-client-info, x-supabase-api-version");
-  res.setHeader("Access-Control-Allow-Methods", "GET, HEAD, POST, OPTIONS");
+  res.setHeader("Access-Control-Allow-Methods", "GET, HEAD, POST, PUT, OPTIONS");
   res.setHeader("Access-Control-Max-Age", "600");
 }
 function enviar(res, status, corpo, extra = {}) {
@@ -308,6 +372,70 @@ async function portal(req, res, caminho, url) {
         produtos: p.total.toFixed(2), ipi: { valor: "0.00", percentual: "0", derivado: true }, total: p.total.toFixed(2),
         faturado: null, cancelado: null, saldo: p.marca ? "2560.00" : null } } : {}),
     });
+  }
+
+  // --- envios v2 (J1364). Escrita só com `implantar` (no dublê, IMPLANTADOR).
+  let re;
+  const envioPor = (id) => estado.envios.find((e) => e.id === id);
+  if (req.method === "GET" && caminho === "/envios/situacao")
+    return enviar(res, 200, { ok: true, liberado: cap.implantar === true, motivo: cap.implantar ? null : "PAPEL" });
+  if (req.method === "GET" && caminho === "/envios/coringa/padroes")
+    return enviar(res, 200, { ok: true, disponivel: true, coringas: PADROES_FAKE });
+  if (req.method === "GET" && caminho === "/envios")
+    return enviar(res, 200, { ok: true, envios: estado.envios.map(({ trilha, ...e }) => e), proximoCursor: null });
+  if (req.method === "GET" && (re = m(/^\/envios\/(\d+)$/))) {
+    const e = envioPor(Number(re[1]));
+    return e ? enviar(res, 200, { ok: true, envio: e }) : erro(res, 404, null, "não encontrado");
+  }
+  if (req.method === "POST" && caminho === "/envios") {
+    const corpo = await lerCorpo(req);
+    const id = ++estado.seqEnvio;
+    const e = novoEnvio(id, {
+      nome_arquivo: corpo.nome_arquivo, tem_coringa: corpo.tem_coringa, ordem_compra: corpo.ordem_compra ?? null,
+      tipo: corpo.tipo ?? null, por_conta: corpo.por_conta ?? null, observacao: corpo.observacao ?? null,
+      consumidor_final: corpo.consumidor_final === true, criado_em: new Date().toISOString(),
+    });
+    estado.envios.unshift(e);
+    return enviar(res, 201, { ok: true, envio: e });
+  }
+  if (req.method === "PUT" && (re = m(/^\/envios\/(\d+)\/(cabecalho|padroes)$/))) {
+    const e = envioPor(Number(re[1]));
+    if (!e) return erro(res, 404, null, "não encontrado");
+    if (e.situacao !== "RASCUNHO") return erro(res, 409, "ENVIO_CONFIRMADO", "Envio já confirmado.");
+    const corpo = await lerCorpo(req);
+    if (re[2] === "cabecalho") {
+      if ((corpo.tipo === "AT" || corpo.tipo === "AT_ESPECIAL") && !corpo.por_conta)
+        return erro(res, 422, "CABECALHO_INVALIDO", "AT sem por_conta.");
+      Object.assign(e, { ordem_compra: corpo.ordem_compra ?? null, tipo: corpo.tipo ?? e.tipo, por_conta: corpo.por_conta ?? null, observacao: corpo.observacao ?? null, consumidor_final: corpo.consumidor_final === true });
+    } else {
+      e.tem_coringa = corpo.tem_coringa;
+      e.padroes = corpo.padroes;
+      e.derivacao = derivar(corpo.padroes);
+      e.pendencias = [...new Set(e.derivacao.filter((d) => d.situacao !== "OK").map((d) => d.situacao))];
+    }
+    e.versao += 1;
+    return enviar(res, 200, { ok: true, envio: e });
+  }
+  if (req.method === "PUT" && (re = m(/^\/envios\/(\d+)\/arquivo$/))) {
+    const e = envioPor(Number(re[1]));
+    if (!e) return erro(res, 404, null, "não encontrado");
+    const partes = [];
+    for await (const p of req) partes.push(p);
+    const dados = Buffer.concat(partes);
+    const tipo = url.searchParams.get("tipo");
+    e.arquivos = [...e.arquivos.filter((a) => a.tipo !== tipo), {
+      tipo, nome: url.searchParams.get("nome"), tamanho: dados.length,
+      sha256: createHash("sha256").update(dados).digest("hex"), em: new Date().toISOString(),
+    }];
+    if (e.arquivos.length >= 2) e.avisos = [];
+    return enviar(res, 201, { ok: true, arquivo: e.arquivos.at(-1), envio: e });
+  }
+  if (req.method === "POST" && (re = m(/^\/envios\/(\d+)\/confirmar$/))) {
+    const e = envioPor(Number(re[1]));
+    if (!e) return erro(res, 404, null, "não encontrado");
+    Object.assign(e, { situacao: "CONFIRMADO", editavel: false, confirmado_em: new Date().toISOString() });
+    e.trilha = [...e.trilha, { tipo: "CONFIRMADO", em: e.confirmado_em, por: "LOJISTA", texto: "Envio confirmado." }];
+    return enviar(res, 200, { ok: true, envio: e });
   }
 
   // --- coletas (J664). Ver: todos os papéis. Agendar/remarcar/cancelar/slots/transportadoras: só com a capacidade `coleta`.

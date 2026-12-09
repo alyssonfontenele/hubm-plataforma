@@ -273,7 +273,7 @@ describe("envios e coringa · contrato v1.1 (J1307 → J1308)", () => {
   });
 });
 
-describe("envios · contrato v2 (J1364, bloco provisório)", () => {
+describe("envios · contrato v2 (J1363 → J1364)", () => {
   function apiCom(respostas: Response[]) {
     const fetchImpl = vi.fn(async () => respostas.shift()!);
     const api = criarPortalApi(async () => "jwt-teste", {
@@ -282,121 +282,108 @@ describe("envios · contrato v2 (J1364, bloco provisório)", () => {
     });
     return { api, fetchImpl };
   }
-  const chamada = (f: ReturnType<typeof vi.fn>, i: number) => {
+  function chamada(f: ReturnType<typeof vi.fn>, i: number) {
     const [url, init] = f.mock.calls[i] as [string, RequestInit];
-    return {
-      url: String(url),
-      metodo: init.method,
-      corpo: init.body ? JSON.parse(String(init.body)) : undefined,
-      headers: init.headers as Record<string, string>,
-    };
-  };
+    const headers = init.headers as Record<string, string>;
+    const corpoJson =
+      typeof init.body === "string" ? (JSON.parse(init.body) as unknown) : undefined;
+    return { url: String(url), metodo: init.method, corpoJson, body: init.body, headers };
+  }
+  const BASE = "https://api.exemplo.test/v1/portal";
+  const ENV = { id: 5, situacao: "RASCUNHO", nome_arquivo: "C.promob", declaracao: [] };
 
-  it("derivação: POST com { coringa, padrao } e devolve os itens", async () => {
-    const itens = [
-      {
-        tipo: "CHAPA",
-        medida: "18",
-        de: "C",
-        para: "P",
-        para_descricao: "Padrão 18",
-        sem_equivalente: false,
-      },
-    ];
+  it("padrões: GET /envios/coringa/padroes; cadastro vazio chega como padroes [] e OUTRO PADRÃO ligado", async () => {
     const { api, fetchImpl } = apiCom([
-      respostaJson({ ok: true, coringa: "C", padrao: "P", itens }),
-    ]);
-    const r = await api.derivacaoCoringa("C", "P");
-    expect(r.itens).toEqual(itens);
-    const c = chamada(fetchImpl, 0);
-    expect(c.url).toBe("https://api.exemplo.test/v1/portal/envios/coringa/derivacao");
-    expect(c.metodo).toBe("POST");
-    expect(c.corpo).toEqual({ coringa: "C", padrao: "P" });
-  });
-  it("criar envio: POST /envios com Idempotency-Key e o código vem da resposta (o navegador não gera)", async () => {
-    const { api, fetchImpl } = apiCom([
-      respostaJson(
-        {
-          ok: true,
-          envio: {
-            id: 7,
-            situacao: "RASCUNHO",
-            nome_arquivo: "A.promob",
-            codigo_envio: "7K2M9QX4B",
-            declaracao: [],
-          },
-        },
-        201,
-      ),
-    ]);
-    const e = await api.criarEnvio(
-      { nome_arquivo: "A.promob", tem_coringa: false, tipo: "VENDA" },
-      "chave-teste-123",
-    );
-    expect(e.codigo_envio).toBe("7K2M9QX4B");
-    const c = chamada(fetchImpl, 0);
-    expect(c.url).toBe("https://api.exemplo.test/v1/portal/envios");
-    expect(c.headers["Idempotency-Key"]).toBe("chave-teste-123");
-    expect(c.corpo).toEqual({ nome_arquivo: "A.promob", tem_coringa: false, tipo: "VENDA" });
-    expect(c.corpo).not.toHaveProperty("codigo_envio");
-  });
-  it("envio antigo (v1) vira v2 sem inventar código: cabeçalho a partir da OC, declaração com campos nulos", async () => {
-    const { api } = apiCom([
       respostaJson({
         ok: true,
-        envio: {
-          id: 3,
-          situacao: "CONFIRMADO",
-          nome_arquivo: "B.promob",
-          ordem_compra: "OC 9",
-          declaracao: [{ coringa: "C" }],
-        },
+        disponivel: true,
+        coringas: [{ coringa: "012", nome: "CURINGA 2", grupo: "1", itens: [], padroes: [] }],
       }),
     ]);
-    const e = await api.envio(3);
-    expect(e.codigo_envio).toBeNull();
-    expect(e.cabecalho).toEqual({
-      ordem_compra: "OC 9",
-      tipo: null,
-      observacao: null,
-      consumidor_final: null,
-    });
-    expect(e.emissor).toBeNull();
-    expect(e.declaracao[0]).toMatchObject({
-      padrao: null,
-      padrao_descricao: null,
-      outro_padrao: null,
-      derivados: [],
+    const r = await api.padroesCoringa();
+    expect(chamada(fetchImpl, 0).url).toBe(`${BASE}/envios/coringa/padroes`);
+    expect(r.disponivel).toBe(true);
+    expect(r.coringas[0].padroes).toEqual([]);
+    expect(r.coringas[0].outro_padrao).toBe(true);
+  });
+  it("criar: POST /envios com Idempotency-Key; o código vem da resposta (o navegador não gera)", async () => {
+    const { api, fetchImpl } = apiCom([
+      respostaJson({ ok: true, envio: { ...ENV, codigo_envio: "7K2MX9QAR" } }, 201),
+    ]);
+    const e = await api.criarEnvio(
+      { nome_arquivo: "C", tem_coringa: false, tipo: "VENDA", consumidor_final: false },
+      "chave-teste-123",
+    );
+    expect(e.codigo_envio).toBe("7K2MX9QAR");
+    const c = chamada(fetchImpl, 0);
+    expect([c.url, c.metodo]).toEqual([`${BASE}/envios`, "POST"]);
+    expect(c.headers["Idempotency-Key"]).toBe("chave-teste-123");
+    expect(c.corpoJson).toEqual({
+      nome_arquivo: "C",
+      tem_coringa: false,
+      tipo: "VENDA",
+      consumidor_final: false,
     });
   });
-  it("declaração: PUT /envios/:id/coringa; confirmar: POST com {} e chave", async () => {
-    const env = { id: 5, situacao: "RASCUNHO", nome_arquivo: "C.promob", declaracao: [] };
+  it("envio v1.1 ganha os campos v2 vazios, sem inventar código", async () => {
+    const { api } = apiCom([respostaJson({ ok: true, envio: ENV })]);
+    const e = await api.envio(5);
+    expect(e).toMatchObject({
+      codigo_envio: null,
+      tipo: null,
+      por_conta: null,
+      observacao: null,
+      consumidor_final: false,
+      emissor: null,
+      arquivos: [],
+      padroes: [],
+      derivacao: [],
+      pendencias: [],
+    });
+  });
+  it("cabeçalho e padrões: PUT com JSON; lista normaliza cada envio", async () => {
     const { api, fetchImpl } = apiCom([
-      respostaJson({ ok: true, envio: env }),
-      respostaJson({ ok: true, envio: env }),
+      respostaJson({ ok: true, envio: ENV }),
+      respostaJson({ ok: true, envio: { ...ENV, derivacao: [{ coringa: "012" }] } }),
+      respostaJson({ ok: true, envios: [ENV], proximoCursor: null }),
     ]);
-    await api.salvarDeclaracao(5, {
+    await api.salvarCabecalho(5, { tipo: "AT", por_conta: "LOJA" });
+    const p = await api.salvarPadroes(5, {
       tem_coringa: true,
-      linhas: [{ coringa: "C", outro_padrao: "Texto" }],
+      padroes: [{ coringa: "012", outro_padrao: "Texto" }],
       versao: 2,
     });
-    await api.confirmarEnvio(5, "chave-teste-456");
+    expect(p.derivacao).toHaveLength(1);
+    const lista = await api.envios();
+    expect(lista.envios[0].arquivos).toEqual([]);
     const a = chamada(fetchImpl, 0);
-    expect([a.url, a.metodo]).toEqual([
-      "https://api.exemplo.test/v1/portal/envios/5/coringa",
+    expect([a.url, a.metodo, a.corpoJson]).toEqual([
+      `${BASE}/envios/5/cabecalho`,
       "PUT",
+      { tipo: "AT", por_conta: "LOJA" },
     ]);
-    expect(a.corpo).toEqual({
-      tem_coringa: true,
-      linhas: [{ coringa: "C", outro_padrao: "Texto" }],
-      versao: 2,
-    });
     const b = chamada(fetchImpl, 1);
-    expect([b.url, b.metodo, b.corpo]).toEqual([
-      "https://api.exemplo.test/v1/portal/envios/5/confirmar",
-      "POST",
-      {},
+    expect([b.url, b.metodo, b.corpoJson]).toEqual([
+      `${BASE}/envios/5/padroes`,
+      "PUT",
+      { tem_coringa: true, padroes: [{ coringa: "012", outro_padrao: "Texto" }], versao: 2 },
     ]);
-    expect(b.headers["Idempotency-Key"]).toBe("chave-teste-456");
+  });
+  it("arquivo: PUT cru octet-stream com tipo e nome na query; 413 vira PortalApiErro", async () => {
+    const { api, fetchImpl } = apiCom([
+      respostaJson({ ok: true, arquivo: {}, envio: ENV }, 201),
+      respostaJson({ ok: false, codigo: null, erro: "grande" }, 413),
+    ]);
+    const arq = new File(["abc"], "COZINHA 1.promob");
+    await api.enviarArquivo(5, "PROMOB", arq);
+    const c = chamada(fetchImpl, 0);
+    expect(c.url).toBe(`${BASE}/envios/5/arquivo?tipo=PROMOB&nome=COZINHA+1.promob`);
+    expect(c.metodo).toBe("PUT");
+    expect(c.headers["Content-Type"]).toBe("application/octet-stream");
+    expect(c.headers.Authorization).toBe("Bearer jwt-teste");
+    expect(c.body).toBe(arq);
+    await expect(api.enviarArquivo(5, "XML", new File(["x"], "a.xml"))).rejects.toMatchObject({
+      status: 413,
+    });
   });
 });

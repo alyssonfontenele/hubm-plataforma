@@ -1244,11 +1244,6 @@
   color: var(--texto-2);
   cursor: default;
 }
-.portal-consumidor {
-  display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-  gap: 12px;
-}
 .portal-dados {
   display: grid;
   grid-template-columns: max-content 1fr;
@@ -1277,11 +1272,24 @@
 }
 @media (max-width: 860px) {
   .portal-lista-envios .portal-envio-linha,
-  .portal-emissor,
-  .portal-consumidor {
+  .portal-emissor {
     grid-template-columns: 1fr;
   }
   .portal-codigo-envio-valor {
     font-size: 26px;
   }
+}
+.portal-arquivos-acoes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+@media (max-width: 860px) {
+  .portal-arquivos-acoes {
+    grid-template-columns: 1fr;
+  }
+}
+.portal-codigo-envio-linha .portal-botao {
+  width: auto;
+  flex: none;
 }
