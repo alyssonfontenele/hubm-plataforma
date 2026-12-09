@@ -272,3 +272,131 @@ describe("envios e coringa · contrato v1.1 (J1307 → J1308)", () => {
     expect(b).toEqual({ disponivel: false, coringas: [], aviso: "Regra em ajuste." });
   });
 });
+
+describe("envios · contrato v2 (J1364, bloco provisório)", () => {
+  function apiCom(respostas: Response[]) {
+    const fetchImpl = vi.fn(async () => respostas.shift()!);
+    const api = criarPortalApi(async () => "jwt-teste", {
+      baseUrl: "https://api.exemplo.test",
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    });
+    return { api, fetchImpl };
+  }
+  const chamada = (f: ReturnType<typeof vi.fn>, i: number) => {
+    const [url, init] = f.mock.calls[i] as [string, RequestInit];
+    return {
+      url: String(url),
+      metodo: init.method,
+      corpo: init.body ? JSON.parse(String(init.body)) : undefined,
+      headers: init.headers as Record<string, string>,
+    };
+  };
+
+  it("derivação: POST com { coringa, padrao } e devolve os itens", async () => {
+    const itens = [
+      {
+        tipo: "CHAPA",
+        medida: "18",
+        de: "C",
+        para: "P",
+        para_descricao: "Padrão 18",
+        sem_equivalente: false,
+      },
+    ];
+    const { api, fetchImpl } = apiCom([
+      respostaJson({ ok: true, coringa: "C", padrao: "P", itens }),
+    ]);
+    const r = await api.derivacaoCoringa("C", "P");
+    expect(r.itens).toEqual(itens);
+    const c = chamada(fetchImpl, 0);
+    expect(c.url).toBe("https://api.exemplo.test/v1/portal/envios/coringa/derivacao");
+    expect(c.metodo).toBe("POST");
+    expect(c.corpo).toEqual({ coringa: "C", padrao: "P" });
+  });
+  it("criar envio: POST /envios com Idempotency-Key e o código vem da resposta (o navegador não gera)", async () => {
+    const { api, fetchImpl } = apiCom([
+      respostaJson(
+        {
+          ok: true,
+          envio: {
+            id: 7,
+            situacao: "RASCUNHO",
+            nome_arquivo: "A.promob",
+            codigo_envio: "7K2M9QX4B",
+            declaracao: [],
+          },
+        },
+        201,
+      ),
+    ]);
+    const e = await api.criarEnvio(
+      { nome_arquivo: "A.promob", tem_coringa: false, tipo: "VENDA" },
+      "chave-teste-123",
+    );
+    expect(e.codigo_envio).toBe("7K2M9QX4B");
+    const c = chamada(fetchImpl, 0);
+    expect(c.url).toBe("https://api.exemplo.test/v1/portal/envios");
+    expect(c.headers["Idempotency-Key"]).toBe("chave-teste-123");
+    expect(c.corpo).toEqual({ nome_arquivo: "A.promob", tem_coringa: false, tipo: "VENDA" });
+    expect(c.corpo).not.toHaveProperty("codigo_envio");
+  });
+  it("envio antigo (v1) vira v2 sem inventar código: cabeçalho a partir da OC, declaração com campos nulos", async () => {
+    const { api } = apiCom([
+      respostaJson({
+        ok: true,
+        envio: {
+          id: 3,
+          situacao: "CONFIRMADO",
+          nome_arquivo: "B.promob",
+          ordem_compra: "OC 9",
+          declaracao: [{ coringa: "C" }],
+        },
+      }),
+    ]);
+    const e = await api.envio(3);
+    expect(e.codigo_envio).toBeNull();
+    expect(e.cabecalho).toEqual({
+      ordem_compra: "OC 9",
+      tipo: null,
+      observacao: null,
+      consumidor_final: null,
+    });
+    expect(e.emissor).toBeNull();
+    expect(e.declaracao[0]).toMatchObject({
+      padrao: null,
+      padrao_descricao: null,
+      outro_padrao: null,
+      derivados: [],
+    });
+  });
+  it("declaração: PUT /envios/:id/coringa; confirmar: POST com {} e chave", async () => {
+    const env = { id: 5, situacao: "RASCUNHO", nome_arquivo: "C.promob", declaracao: [] };
+    const { api, fetchImpl } = apiCom([
+      respostaJson({ ok: true, envio: env }),
+      respostaJson({ ok: true, envio: env }),
+    ]);
+    await api.salvarDeclaracao(5, {
+      tem_coringa: true,
+      linhas: [{ coringa: "C", outro_padrao: "Texto" }],
+      versao: 2,
+    });
+    await api.confirmarEnvio(5, "chave-teste-456");
+    const a = chamada(fetchImpl, 0);
+    expect([a.url, a.metodo]).toEqual([
+      "https://api.exemplo.test/v1/portal/envios/5/coringa",
+      "PUT",
+    ]);
+    expect(a.corpo).toEqual({
+      tem_coringa: true,
+      linhas: [{ coringa: "C", outro_padrao: "Texto" }],
+      versao: 2,
+    });
+    const b = chamada(fetchImpl, 1);
+    expect([b.url, b.metodo, b.corpo]).toEqual([
+      "https://api.exemplo.test/v1/portal/envios/5/confirmar",
+      "POST",
+      {},
+    ]);
+    expect(b.headers["Idempotency-Key"]).toBe("chave-teste-456");
+  });
+});

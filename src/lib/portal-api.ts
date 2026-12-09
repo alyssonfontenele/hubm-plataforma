@@ -3,6 +3,15 @@
 // o quadro e o detalhe trazem dinheiro como texto "1234.50" (reais). POST sempre com Idempotency-Key.
 
 import { PORTAL_API_URL } from "@/lib/portal";
+import {
+  criarEnviosApiV2,
+  type CorpoDeclaracaoV2,
+  type CorpoNovoEnvioV2,
+  type Derivacao,
+  type EnvioPortalV2,
+  type EventoEnvioV2,
+  type LinhaDeclaradaV2,
+} from "@/lib/portal-api-v2";
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Tipos do contrato
@@ -268,8 +277,9 @@ export interface CorpoColeta {
   observacao?: string | null;
 }
 
-// --- Envios e coringa declarado (J1308, CRG-3). Contrato: mowig-api docs/portal/CONTRATO-CORINGA.md (versão 1, J1307).
-export type SituacaoEnvio = "RASCUNHO" | "CONFIRMADO";
+// --- Envios e coringa declarado (J1308, CRG-3). Contrato v1.1 (J1307) para situação, catálogo e opções; o que mudou na v2
+// (código de envio, cabeçalho, padrão por coringa) está no bloco provisório `portal-api-v2.ts` (J1364).
+export type SituacaoEnvio = EnvioPortalV2["situacao"];
 
 export interface SituacaoEnvios {
   ok: true;
@@ -288,6 +298,8 @@ export interface CoringaCatalogo {
   nome: string;
   grupo: string | null;
   descricao: string;
+  /** v2 (CRG-3.11, provisório): espessuras que o padrão escolhido cobre; a tela só mostra. */
+  espessuras?: string[];
 }
 
 export interface OpcaoCoringa {
@@ -326,54 +338,20 @@ export interface LinhaDeclaracao {
   real: string;
 }
 
-export interface LinhaDeclarada extends LinhaDeclaracao {
-  tipo: string;
-  espessura: string | null;
-  real_descricao: string | null;
-  /** Contrato v1.1: a declaração do lojista não traz `origem`; só aparece quando a Mowig alterou. */
-  origem?: "LOJISTA" | "MOWIG" | "SISTEMA" | string | null;
-}
-
+// Envio, declaração e corpo de envio: contrato v2 (J1364, bloco PROVISÓRIO isolado em `portal-api-v2.ts`).
+export type EnvioPortal = EnvioPortalV2;
+export type LinhaDeclarada = LinhaDeclaradaV2;
+export type CorpoNovoEnvio = CorpoNovoEnvioV2;
+export type CorpoDeclaracao = CorpoDeclaracaoV2;
 export type TipoEventoEnvio =
-  "CRIADO" | "DECLARACAO_SALVA" | "CONFIRMADO" | "ALTERADO_MOWIG" | "PENDENCIA_CORINGA_SEM_DE_PARA";
-
-export interface EventoEnvio {
-  tipo: TipoEventoEnvio | string;
-  em: string;
-  por: "LOJISTA" | "MOWIG" | "SISTEMA" | string;
-  texto: string;
-}
-
-export interface EnvioPortal {
-  id: number;
-  situacao: SituacaoEnvio;
-  nome_arquivo: string;
-  ordem_compra: string | null;
-  import_key: string | null;
-  tem_coringa: boolean;
-  editavel: boolean;
-  criado_em: string;
-  confirmado_em: string | null;
-  versao: number;
-  declaracao: LinhaDeclarada[];
-  /** Número do pedido quando o vínculo pela ImportKey já existe. */
-  pedido: number | null;
-  trilha?: EventoEnvio[];
-  avisos?: string[];
-}
-
-export interface CorpoNovoEnvio {
-  nome_arquivo: string;
-  cabecalho_xml: string;
-  tem_coringa: boolean;
-  ordem_compra?: string;
-}
-
-export interface CorpoDeclaracao {
-  tem_coringa: boolean;
-  linhas: LinhaDeclaracao[];
-  versao?: number;
-}
+  | "CRIADO"
+  | "DECLARACAO_SALVA"
+  | "CONFIRMADO"
+  | "ALTERADO_MOWIG"
+  | "PENDENCIA_CORINGA_SEM_DE_PARA"
+  | "PENDENCIA_SEM_EQUIVALENTE"
+  | "PENDENCIA_OUTRO_PADRAO";
+export type EventoEnvio = EventoEnvioV2;
 
 export interface CorpoCobranca {
   pedidos: number[];
@@ -465,7 +443,8 @@ export interface PortalApi {
   situacaoEnvios(): Promise<SituacaoEnvios>;
   catalogoCoringa(): Promise<CatalogoCoringa>;
   opcoesCoringa(coringa: string, busca?: string): Promise<OpcoesCoringa>;
-  sugestoesCoringa(linhas: LinhaDeclaracao[]): Promise<Record<string, string>>;
+  /** v2 (CRG-3.11): o que o sistema deriva do padrão (chapa por espessura, fita, tapa-furo). */
+  derivacaoCoringa(coringa: string, padrao: string): Promise<Derivacao>;
   envios(): Promise<{ envios: EnvioPortal[]; proximoCursor: string | null }>;
   envio(id: number): Promise<EnvioPortal>;
   criarEnvio(corpo: CorpoNovoEnvio, chave: string): Promise<EnvioPortal>;
@@ -582,30 +561,9 @@ export function criarPortalApi(
         `/envios/coringa/${encodeURIComponent(coringa)}/opcoes?${q.toString()}`,
       );
     },
-    sugestoesCoringa: async (linhas) =>
-      (
-        await chamar<{ sugestoes: Record<string, string> }>("/envios/coringa/sugestoes", {
-          metodo: "POST",
-          corpo: { linhas },
-        })
-      ).sugestoes,
-    envios: () => chamar("/envios?limite=50"),
-    envio: async (id) => normalizarEnvio(await chamar<EnvioResposta>(`/envios/${id}`)),
-    criarEnvio: async (corpo, chave) =>
-      normalizarEnvio(await post<EnvioResposta>("/envios", corpo, chave)),
-    salvarDeclaracao: async (id, corpo) =>
-      normalizarEnvio(
-        await chamar<EnvioResposta>(`/envios/${id}/coringa`, { metodo: "PUT", corpo }),
-      ),
-    confirmarEnvio: async (id, chave) =>
-      normalizarEnvio(await post<EnvioResposta>(`/envios/${id}/confirmar`, {}, chave)),
+    // envios v2 (J1364): rotas e normalização no bloco provisório.
+    ...criarEnviosApiV2(chamar),
   };
-}
-
-/** Rotas de envio devolvem `{ ok, envio }`; aceitamos também o envio solto (contrato §3.7/§3.8 diz "envio"). */
-type EnvioResposta = EnvioPortal | { ok: true; envio: EnvioPortal };
-function normalizarEnvio(r: EnvioResposta): EnvioPortal {
-  return "envio" in r && r.envio ? r.envio : (r as EnvioPortal);
 }
 
 /** POST de cobrança devolve a Cobranca (às vezes embrulhada em `cobranca`); aceitamos as duas formas. */

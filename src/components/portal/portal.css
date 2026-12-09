@@ -82,13 +82,13 @@
 }
 
 .portal-logo {
-  font-weight: 600;
-  font-size: 20px;
-  letter-spacing: 0.32em;
-  /* compensa o espaçamento após a última letra */
-  margin-right: -0.32em;
+  /* SVG oficial (J1364): ≈ 3,53 : 1; uma cor só, herdada do texto */
+  display: block;
+  height: 24px;
+  width: auto;
+  aspect-ratio: 1397 / 396;
+  flex: none;
   color: var(--branco);
-  line-height: 1;
 }
 
 .portal-marca-nome {
@@ -1181,5 +1181,107 @@
     grid-template-columns: 1fr;
     gap: 4px;
     padding: 8px 0;
+  }
+}
+
+/* J1364 (contrato v2): código de envio, cabeçalho do emissor, padrão do coringa */
+.portal-codigo-envio {
+  display: grid;
+  gap: 8px;
+}
+.portal-codigo-envio-linha {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.portal-codigo-envio-valor {
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-size: 32px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  line-height: 1.2;
+  color: var(--tinta);
+  background: var(--superficie-sutil);
+  border: 1px solid var(--borda-campo);
+  padding: 8px 14px;
+  user-select: all;
+  white-space: nowrap;
+}
+.portal-codigo-envio-instrucao {
+  margin: 0;
+  max-width: 64ch;
+  color: var(--texto-2);
+}
+.portal-codigo-envio-compacto .portal-codigo-envio-valor {
+  font-size: 20px;
+  padding: 4px 10px;
+}
+.portal-codigo-envio-compacto .portal-codigo-envio-instrucao {
+  font-size: 13px;
+}
+.portal-envio-ident {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.portal-lista-envios .portal-envio-linha {
+  grid-template-columns: minmax(160px, 1fr) minmax(0, 1.4fr) auto;
+  padding: 12px 0;
+}
+.portal-emissor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.portal-emissor > .portal-meta {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+.portal-emissor input[readonly] {
+  background: var(--superficie-sutil);
+  color: var(--texto-2);
+  cursor: default;
+}
+.portal-consumidor {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 12px;
+}
+.portal-dados {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 6px 16px;
+  margin: 0;
+}
+.portal-dados dt {
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--texto-meta);
+}
+.portal-dados dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.portal-campo-largo {
+  grid-column: 1 / -1;
+}
+.portal-sem-equivalente {
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--atencao-texto);
+  background: var(--atencao-fundo);
+  padding: 0 6px;
+}
+@media (max-width: 860px) {
+  .portal-lista-envios .portal-envio-linha,
+  .portal-emissor,
+  .portal-consumidor {
+    grid-template-columns: 1fr;
+  }
+  .portal-codigo-envio-valor {
+    font-size: 26px;
   }
 }

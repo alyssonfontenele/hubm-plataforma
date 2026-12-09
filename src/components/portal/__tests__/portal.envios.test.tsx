@@ -1,5 +1,6 @@
-// Portal do Parceiro (J1308, CRG-3) — envios e coringa declarado: liberação, declaração (um material por coringa), confirmar
-// (depois só leitura), pendências e regras puras. API em dublê; Link do router vira <a>. Dados 100% sintéticos (repo público).
+// Portal do Parceiro (J1308, CRG-3; J1364, contrato v2) — envios e coringa declarado: liberação, código de envio, cabeçalho
+// do emissor, declaração (um padrão por coringa), confirmar (depois só leitura), pendências e regras puras. API em dublê;
+// Link do router vira <a>. Dados 100% sintéticos (repo público).
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -29,7 +30,20 @@ import { PortalApiProvider, PortalMeProvider } from "@/components/portal/PortalC
 import { EnvioPagina, EnviosPagina } from "@/components/portal/EnviosPaginas";
 import { PortalApiErro, type EnvioPortal, type PortalApi, type PortalMe } from "@/lib/portal-api";
 import {
+  CODIGO_NA_ORDEM_DE_COMPRA,
+  INSTRUCAO_CODIGO_ENVIO,
+  INSTRUCAO_CODIGO_ENVIO_VIA_OC,
+  instrucaoCodigoEnvio,
+  pareceCodigoEnvio,
+} from "@/lib/portal-api-v2";
+import {
+  AVISO_CADASTRO_VAZIO,
+  AVISO_SEM_EQUIVALENTE,
+  camposDoCabecalho,
+  cabecalhoVazio,
   montarDeclaracao,
+  OUTRO_PADRAO,
+  problemasDoCabecalho,
   pareceXmlPromob,
   pendenciasDoEnvio,
   problemasDaDeclaracao,
@@ -79,12 +93,41 @@ const CATALOGO = [
   },
 ];
 
+const DERIVADOS = [
+  {
+    tipo: "CHAPA",
+    medida: "18",
+    de: "CUR.COR.18.012",
+    para: "MDF.COR.18.GIA",
+    para_descricao: "Padrão Exemplo 18mm",
+    sem_equivalente: false,
+  },
+  {
+    tipo: "CHAPA",
+    medida: "15",
+    de: "CUR.COR.15.012",
+    para: "MDF.COR.15.GIA",
+    para_descricao: "Padrão Exemplo 15mm",
+    sem_equivalente: false,
+  },
+  {
+    tipo: "FITA",
+    medida: "22",
+    de: "FTPVC122.012",
+    para: "FTPVC122.GIA",
+    para_descricao: "Fita Padrão Exemplo 22mm",
+    sem_equivalente: false,
+  },
+];
+
 function envio(extra: Partial<EnvioPortal> = {}): EnvioPortal {
   return {
     id: 41,
     situacao: "RASCUNHO",
     nome_arquivo: "COZINHA EXEMPLO.promob",
-    ordem_compra: "#OC 123",
+    codigo_envio: "7K2M9QX4B",
+    cabecalho: { ordem_compra: "#OC 123", tipo: "VENDA", observacao: null, consumidor_final: null },
+    emissor: { cnpj: "00000000000191", razao_social: "Loja Teste Ltda" },
     import_key: "IK-EXEMPLO-1",
     tem_coringa: true,
     editavel: true,
@@ -124,16 +167,24 @@ function apiDuble(s: Partial<PortalApi> = {}): PortalApi {
       ],
       proximoCursor: null,
     })),
-    sugestoesCoringa: vi.fn(async () => ({ "FTPVC122.012": "FTPVC122.GIA" })),
+    derivacaoCoringa: vi.fn(async (coringa: string, padrao: string) => ({
+      ok: true as const,
+      coringa,
+      padrao,
+      itens: DERIVADOS,
+    })),
     salvarDeclaracao: vi.fn(async (_id: number, corpo) =>
       envio({
         versao: 2,
-        declaracao: corpo.linhas.map((l: { coringa: string; real: string }) => ({
-          ...l,
-          tipo: "MDF",
-          espessura: "18",
-          real_descricao: "Padrão Exemplo 18mm",
-        })),
+        declaracao: corpo.linhas.map(
+          (l: { coringa: string; padrao?: string; outro_padrao?: string }) => ({
+            coringa: l.coringa,
+            padrao: l.padrao ?? null,
+            padrao_descricao: l.padrao ? "Padrão Exemplo 18mm" : null,
+            outro_padrao: l.outro_padrao ?? null,
+            derivados: DERIVADOS,
+          }),
+        ),
       }),
     ),
     confirmarEnvio: vi.fn(async () =>
@@ -145,10 +196,10 @@ function apiDuble(s: Partial<PortalApi> = {}): PortalApi {
         declaracao: [
           {
             coringa: "CUR.COR.18.012",
-            real: "MDF.COR.18.GIA",
-            tipo: "MDF",
-            espessura: "18",
-            real_descricao: "Padrão Exemplo 18mm",
+            padrao: "MDF.COR.18.GIA",
+            padrao_descricao: "Padrão Exemplo 18mm",
+            outro_padrao: null,
+            derivados: DERIVADOS,
           },
         ],
       }),
@@ -173,32 +224,33 @@ describe("regras puras do envio", () => {
   it("rótulo do coringa: Coringa · Grupo · espessura", () => {
     expect(rotuloCoringa(CATALOGO[0])).toBe("Coringa 2 · Grupo 1 · 18 mm");
   });
-  it("CRG-3.2: o mesmo coringa duas vezes no envio é problema; sem material também", () => {
+  // v2 (CRG-3.11): o lojista escolhe o PADRÃO (antes "material real"); textos e corpo seguem o contrato v2.
+  it("CRG-3.2: o mesmo coringa duas vezes no envio é problema; sem padrão também", () => {
     expect(
       problemasDaDeclaracao(true, [
-        { coringa: "A", real: "X" },
-        { coringa: "A", real: "Y" },
+        { coringa: "A", padrao: "X", outro: "" },
+        { coringa: "A", padrao: "Y", outro: "" },
       ]),
-    ).toContain("Cada coringa só pode ter um material por envio.");
-    expect(problemasDaDeclaracao(true, [{ coringa: "A", real: "" }])).toContain(
-      "Escolha o material real de cada coringa.",
+    ).toContain("Cada coringa só pode ter um padrão por envio.");
+    expect(problemasDaDeclaracao(true, [{ coringa: "A", padrao: "", outro: "" }])).toContain(
+      "Escolha o padrão de cada coringa.",
     );
     expect(problemasDaDeclaracao(false, [])).toEqual([]);
   });
   it("sem coringa manda linhas vazias; com coringa só as completas e a versão", () => {
-    expect(montarDeclaracao(false, [{ coringa: "A", real: "X" }], 3)).toEqual({
+    expect(montarDeclaracao(false, [{ coringa: "A", padrao: "X", outro: "" }], 3)).toEqual({
       tem_coringa: false,
       linhas: [],
       versao: 3,
     });
     expect(
       montarDeclaracao(true, [
-        { coringa: "A", real: "X" },
-        { coringa: "B", real: "" },
+        { coringa: "A", padrao: "X", outro: "" },
+        { coringa: "B", padrao: "", outro: "" },
       ]),
     ).toEqual({
       tem_coringa: true,
-      linhas: [{ coringa: "A", real: "X" }],
+      linhas: [{ coringa: "A", padrao: "X" }],
     });
   });
   it("XML do Promob reconhecido pelo cabeçalho; outro arquivo não", () => {
@@ -257,15 +309,19 @@ describe("tela ENVIO (declaração)", () => {
     const selCoringa = await screen.findByLabelText("Coringa 1");
     await waitFor(() => expect((selCoringa as HTMLSelectElement).options.length).toBe(3)); // vazio + 2 MDF (fita fora)
     fireEvent.change(selCoringa, { target: { value: "CUR.COR.18.012" } });
-    const selReal = await screen.findByLabelText("Material real");
-    await waitFor(() => expect((selReal as HTMLSelectElement).options.length).toBe(2));
-    fireEvent.change(selReal, { target: { value: "MDF.COR.18.GIA" } });
-    expect(await screen.findByText(/FTPVC122.GIA/)).toBeTruthy();
+    const selPadrao = await screen.findByLabelText("Padrão");
+    // vazio + 1 padrão do cadastro + OUTRO PADRÃO (CRG-3.13, sempre presente)
+    await waitFor(() => expect((selPadrao as HTMLSelectElement).options.length).toBe(3));
+    fireEvent.change(selPadrao, { target: { value: "MDF.COR.18.GIA" } });
+    // CRG-3.11: o lojista vê o que o sistema derivou (chapa por espessura e fita) antes de salvar
+    expect(await screen.findByText(/Fita Padrão Exemplo 22mm/)).toBeTruthy();
+    expect(screen.getByTestId("derivados").textContent).toContain("Chapa 15 mm");
+    expect(api.derivacaoCoringa).toHaveBeenCalledWith("CUR.COR.18.012", "MDF.COR.18.GIA");
     fireEvent.click(screen.getByText("Salvar rascunho"));
     await waitFor(() =>
       expect(api.salvarDeclaracao).toHaveBeenCalledWith(41, {
         tem_coringa: true,
-        linhas: [{ coringa: "CUR.COR.18.012", real: "MDF.COR.18.GIA" }],
+        linhas: [{ coringa: "CUR.COR.18.012", padrao: "MDF.COR.18.GIA" }],
         versao: 1,
       }),
     );
@@ -287,10 +343,10 @@ describe("tela ENVIO (declaração)", () => {
             declaracao: [
               {
                 coringa: "CUR.COR.18.012",
-                real: "MDF.COR.18.GIA",
-                tipo: "MDF",
-                espessura: "18",
-                real_descricao: "Padrão Exemplo 18mm",
+                padrao: "MDF.COR.18.GIA",
+                padrao_descricao: "Padrão Exemplo 18mm",
+                outro_padrao: null,
+                derivados: [],
                 origem: "MOWIG",
               },
             ],
@@ -310,10 +366,10 @@ describe("tela ENVIO (declaração)", () => {
           declaracao: [
             {
               coringa: "CUR.COR.18.012",
-              real: "MDF.COR.18.GIA",
-              tipo: "MDF",
-              espessura: "18",
-              real_descricao: "Padrão Exemplo 18mm",
+              padrao: "MDF.COR.18.GIA",
+              padrao_descricao: "Padrão Exemplo 18mm",
+              outro_padrao: null,
+              derivados: [],
             },
           ],
         }),
@@ -336,10 +392,10 @@ describe("tela ENVIO (declaração)", () => {
             declaracao: [
               {
                 coringa: "CUR.COR.18.012",
-                real: "MDF.COR.18.GIA",
-                tipo: "MDF",
-                espessura: "18",
-                real_descricao: "Padrão Exemplo 18mm",
+                padrao: "MDF.COR.18.GIA",
+                padrao_descricao: "Padrão Exemplo 18mm",
+                outro_padrao: null,
+                derivados: [],
               },
             ],
           }),
@@ -382,5 +438,271 @@ describe("tela ENVIO (declaração)", () => {
     fireEvent.change(selCoringa, { target: { value: "CUR.COR.18.012" } });
     expect(await screen.findByText("Padrões em atualização.")).toBeTruthy();
     expect(screen.queryByText("Nenhum padrão encontrado para este coringa.")).toBeNull();
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// J1364 · contrato v2 (bloco provisório)
+// ---------------------------------------------------------------------------------------------------------------------
+const INSTRUCAO =
+  "Cole este código no campo CÓDIGO DE ENVIO das Informações adicionais do projeto no Promob, antes de exportar.";
+
+function comClipboard() {
+  const writeText = vi.fn(async () => {});
+  Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+  return writeText;
+}
+
+describe("código de envio (VINC-2/3/4)", () => {
+  it("instrução exata; a reserva da OC (VINC-1) existe mas fica desligada numa constante única", () => {
+    expect(INSTRUCAO_CODIGO_ENVIO).toBe(INSTRUCAO);
+    expect(CODIGO_NA_ORDEM_DE_COMPRA).toBe(false);
+    expect(instrucaoCodigoEnvio()).toBe(INSTRUCAO);
+    expect(instrucaoCodigoEnvio(true)).toBe(INSTRUCAO_CODIGO_ENVIO_VIA_OC);
+    expect(INSTRUCAO_CODIGO_ENVIO_VIA_OC).toContain("Ordem de Compra");
+  });
+  it("forma do código: 9 caracteres do alfabeto sem I, L, O, U", () => {
+    expect(pareceCodigoEnvio("7K2M9QX4B")).toBe(true);
+    expect(pareceCodigoEnvio("7K2M9QX4")).toBe(false);
+    expect(pareceCodigoEnvio("7K2M9QX4I")).toBe(false);
+    expect(pareceCodigoEnvio("7k2m9qx4b")).toBe(false);
+    expect(pareceCodigoEnvio(null)).toBe(false);
+  });
+  it("lista: cada linha mostra o código, o COPIAR e a instrução; copiar leva o código exato", async () => {
+    const writeText = comClipboard();
+    montar(
+      <EnviosPagina />,
+      apiDuble({
+        envios: vi.fn(async () => ({
+          envios: [
+            envio(),
+            envio({ id: 42, nome_arquivo: "SALA EXEMPLO.promob", codigo_envio: "Q8W3N5R2T" }),
+          ],
+          proximoCursor: null,
+        })),
+      }),
+    );
+    const linha = await screen.findByTestId("envio-42");
+    expect(linha.querySelector("[data-testid=codigo-envio-valor]")?.textContent).toBe("Q8W3N5R2T");
+    expect(linha.querySelector("[data-testid=codigo-envio-instrucao]")?.textContent).toBe(
+      INSTRUCAO,
+    );
+    expect(screen.getAllByTestId("codigo-envio")).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: "Copiar código de envio Q8W3N5R2T" }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith("Q8W3N5R2T"));
+    expect(await screen.findByText("Código copiado.")).toBeTruthy();
+  });
+  it("detalhe: código grande com COPIAR e instrução; nunca a instrução da OC", async () => {
+    const writeText = comClipboard();
+    montar(<EnvioPagina id={41} />, apiDuble());
+    const valor = await screen.findByTestId("codigo-envio-valor");
+    expect(valor.textContent).toBe("7K2M9QX4B");
+    expect(screen.getByTestId("codigo-envio-instrucao").textContent).toBe(INSTRUCAO);
+    expect(screen.queryByText(INSTRUCAO_CODIGO_ENVIO_VIA_OC)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Copiar código de envio 7K2M9QX4B" }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith("7K2M9QX4B"));
+  });
+  it("sem código vindo da API (envio antigo): não inventa código e não mostra COPIAR", async () => {
+    montar(
+      <EnvioPagina id={41} />,
+      apiDuble({ envio: vi.fn(async () => envio({ codigo_envio: null })) }),
+    );
+    expect(await screen.findByTestId("codigo-envio-ausente")).toBeTruthy();
+    expect(screen.queryByTestId("codigo-envio-valor")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Copiar código de envio/ })).toBeNull();
+  });
+});
+
+describe("cabeçalho do envio (VINC-6)", () => {
+  it("emissor logado só leitura; tipo obrigatório; o corpo nunca leva CNPJ nem razão social", async () => {
+    const meComCnpj: PortalMe = { ...me, cliente: { ...me.cliente, cnpj: "00000000000191" } };
+    const api = apiDuble();
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <PortalApiProvider api={api}>
+          <PortalMeProvider me={meComCnpj}>
+            <EnviosPagina />
+          </PortalMeProvider>
+        </PortalApiProvider>
+      </QueryClientProvider>,
+    );
+    const cnpj = (await screen.findByLabelText("CNPJ do emissor")) as HTMLInputElement;
+    const razao = screen.getByLabelText("Razão social") as HTMLInputElement;
+    expect(cnpj.readOnly).toBe(true);
+    expect(razao.readOnly).toBe(true);
+    expect(cnpj.value).toBe("00.000.000/0001-91");
+    expect(razao.value).toBe("Loja Teste Ltda");
+
+    fireEvent.change(screen.getByLabelText(/^Projeto \(\.promob\)/), {
+      target: { files: [new File(["x"], "COZINHA EXEMPLO.promob")] },
+    });
+    fireEvent.click(screen.getByLabelText("Não tem coringa"));
+    fireEvent.click(screen.getByText("Registrar envio"));
+    expect(await screen.findByText(/Escolha o tipo do envio\./)).toBeTruthy();
+    expect(api.criarEnvio).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByLabelText("Tipo do envio"), { target: { value: "AT" } });
+    fireEvent.change(screen.getByLabelText("Ordem de compra (opcional)"), {
+      target: { value: " OC-77 " },
+    });
+    fireEvent.change(screen.getByLabelText(/^Observação \(opcional\)/), {
+      target: { value: "Entregar pela manhã" },
+    });
+    fireEvent.click(screen.getByLabelText(/Tem consumidor final/));
+    fireEvent.change(screen.getByLabelText("Nome do consumidor final"), {
+      target: { value: "Consumidor Exemplo" },
+    });
+    fireEvent.change(screen.getByLabelText("CPF ou CNPJ do consumidor final (opcional)"), {
+      target: { value: "000.000.001-91" },
+    });
+    fireEvent.click(screen.getByText("Registrar envio"));
+    await waitFor(() => expect(api.criarEnvio).toHaveBeenCalledTimes(1));
+    const corpo = (api.criarEnvio as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(corpo).toEqual({
+      nome_arquivo: "COZINHA EXEMPLO.promob",
+      tem_coringa: false,
+      tipo: "AT",
+      ordem_compra: "OC-77",
+      observacao: "Entregar pela manhã",
+      consumidor_final: { nome: "Consumidor Exemplo", documento: "00000000191" },
+    });
+    expect(JSON.stringify(corpo)).not.toMatch(/cnpj|razao/i);
+  });
+  it("regras puras do cabeçalho: documento incompleto e consumidor sem nome", () => {
+    expect(problemasDoCabecalho({ ...cabecalhoVazio(), tipo: "VENDA" })).toEqual([]);
+    expect(
+      problemasDoCabecalho({
+        ...cabecalhoVazio(),
+        tipo: "VENDA",
+        temConsumidor: true,
+        consumidorDocumento: "123",
+      }),
+    ).toEqual([
+      "Informe o nome do consumidor final.",
+      "CPF ou CNPJ do consumidor final incompleto.",
+    ]);
+    expect(camposDoCabecalho({ ...cabecalhoVazio(), tipo: "VENDA" })).toEqual({ tipo: "VENDA" });
+  });
+  it("detalhe mostra o cabeçalho do portal e o emissor somente leitura", async () => {
+    montar(<EnvioPagina id={41} />, apiDuble());
+    const cab = await screen.findByTestId("cabecalho-envio");
+    expect(cab.textContent).toContain("Venda");
+    expect(cab.textContent).toContain("#OC 123");
+    expect((screen.getByLabelText("CNPJ do emissor") as HTMLInputElement).readOnly).toBe(true);
+    expect((screen.getByLabelText("CNPJ do emissor") as HTMLInputElement).value).toBe(
+      "00.000.000/0001-91",
+    );
+  });
+});
+
+describe("coringa v2 (CRG-3.11 a 3.13, CRG-1.3)", () => {
+  async function escolherCoringa() {
+    const selCoringa = await screen.findByLabelText("Coringa 1");
+    await waitFor(() => expect((selCoringa as HTMLSelectElement).options.length).toBe(3));
+    fireEvent.change(selCoringa, { target: { value: "CUR.COR.18.012" } });
+    return (await screen.findByLabelText(/^Padrão/)) as HTMLSelectElement;
+  }
+
+  it("OUTRO PADRÃO: texto livre obrigatório e corpo com outro_padrao", async () => {
+    const api = apiDuble();
+    montar(<EnvioPagina id={41} />, api);
+    const selPadrao = await escolherCoringa();
+    await waitFor(() => expect(selPadrao.options.length).toBe(3));
+    fireEvent.change(selPadrao, { target: { value: OUTRO_PADRAO } });
+    expect(
+      await screen.findByText("Descreva o OUTRO PADRÃO (fabricante, nome e cor)."),
+    ).toBeTruthy();
+    expect((screen.getByText("Salvar rascunho") as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText(/^Descreva o outro padrão/), {
+      target: { value: "  Fabricante X Carvalho Claro  " },
+    });
+    expect(screen.queryByTestId("derivados")).toBeNull();
+    fireEvent.click(screen.getByText("Salvar rascunho"));
+    await waitFor(() =>
+      expect(api.salvarDeclaracao).toHaveBeenCalledWith(41, {
+        tem_coringa: true,
+        linhas: [{ coringa: "CUR.COR.18.012", outro_padrao: "Fabricante X Carvalho Claro" }],
+        versao: 1,
+      }),
+    );
+    expect(api.derivacaoCoringa).not.toHaveBeenCalled();
+  });
+  it("CRG-3.12a: cadastro vazio mostra só OUTRO PADRÃO, com aviso e sem erro", async () => {
+    montar(
+      <EnvioPagina id={41} />,
+      apiDuble({
+        opcoesCoringa: vi.fn(async (c: string) => ({
+          ok: true as const,
+          coringa: c,
+          opcoes: [],
+          proximoCursor: null,
+        })),
+      }),
+    );
+    const selPadrao = await escolherCoringa();
+    expect(await screen.findByText(AVISO_CADASTRO_VAZIO)).toBeTruthy();
+    expect([...selPadrao.options].map((o) => o.value)).toEqual(["", OUTRO_PADRAO]);
+    expect(screen.queryByLabelText("Buscar padrão (opcional)")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+  it("SEM EQUIVALENTE aparece como aviso, sem travar a confirmação", async () => {
+    montar(
+      <EnvioPagina id={41} />,
+      apiDuble({
+        derivacaoCoringa: vi.fn(async (coringa: string, padrao: string) => ({
+          ok: true as const,
+          coringa,
+          padrao,
+          itens: [
+            DERIVADOS[0],
+            {
+              tipo: "CHAPA",
+              medida: "15",
+              de: "CUR.COR.15.012",
+              para: null,
+              para_descricao: null,
+              sem_equivalente: true,
+            },
+          ],
+        })),
+      }),
+    );
+    const selPadrao = await escolherCoringa();
+    await waitFor(() => expect(selPadrao.options.length).toBe(3));
+    fireEvent.change(selPadrao, { target: { value: "MDF.COR.18.GIA" } });
+    expect(await screen.findByText("SEM EQUIVALENTE")).toBeTruthy();
+    expect(screen.getByText(AVISO_SEM_EQUIVALENTE)).toBeTruthy();
+    expect((screen.getByText("Confirmar envio") as HTMLButtonElement).disabled).toBe(false);
+  });
+  it("CRG-1.3: confirmado é só leitura mesmo se a API mandar editavel por engano", async () => {
+    montar(
+      <EnvioPagina id={41} />,
+      apiDuble({
+        envio: vi.fn(async () =>
+          envio({
+            situacao: "CONFIRMADO",
+            editavel: true,
+            declaracao: [
+              {
+                coringa: "CUR.COR.18.012",
+                padrao: null,
+                padrao_descricao: null,
+                outro_padrao: "Fabricante X Carvalho Claro",
+                derivados: [],
+              },
+            ],
+          }),
+        ),
+      }),
+    );
+    expect(await screen.findByTestId("declaracao-leitura")).toBeTruthy();
+    expect(screen.getByTestId("declaracao-leitura").textContent).toContain(
+      "OUTRO PADRÃO: Fabricante X Carvalho Claro",
+    );
+    expect(screen.queryByText("Salvar rascunho")).toBeNull();
+    expect(screen.queryByText("Confirmar envio")).toBeNull();
+    expect(screen.queryByLabelText("Coringa 1")).toBeNull();
+    expect(screen.getByTestId("codigo-envio-valor").textContent).toBe("7K2M9QX4B");
   });
 });
