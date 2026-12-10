@@ -111,11 +111,22 @@ export interface DetalhePedido {
   };
 }
 
+// J1365 (POR-SEG-3): + AGUARDANDO_APROVACAO (crédito reservado, nada emitido no Asaas até o Financeiro aprovar; expira em 72 h)
+// e RECUSADA (o Financeiro recusou o crédito: `motivoRecusa`; reserva devolvida, pedidos soltos). O portal só exibe.
 export type SituacaoCobranca =
-  "ABERTA" | "PAGA" | "SUBSTITUIDA" | "VENCIDA" | "CANCELADA" | "EM_ANALISE";
+  | "ABERTA"
+  | "AGUARDANDO_APROVACAO"
+  | "RECUSADA"
+  | "PAGA"
+  | "SUBSTITUIDA"
+  | "VENCIDA"
+  | "CANCELADA"
+  | "EM_ANALISE";
 
 export type SituacaoPagamento =
   | "AGUARDANDO"
+  | "AGUARDANDO_APROVACAO"
+  | "RECUSADA"
   | "PAGA_AGUARDANDO_CREDITO"
   | "PAGA"
   | "VENCIDA"
@@ -154,6 +165,8 @@ export interface Cobranca {
   forma: FormaPagamento | null;
   invoiceUrl: string | null;
   criadoEm: string;
+  /** J1365: só em RECUSADA (texto do Financeiro); ausente na API anterior. */
+  motivoRecusa?: string | null;
 }
 
 export interface ListaCobrancas {
@@ -696,6 +709,8 @@ export const ROTULO_PAPEL: Record<PapelPortal, string> = {
 
 export const ROTULO_SITUACAO_COBRANCA: Record<SituacaoCobranca, string> = {
   ABERTA: "Aberta",
+  AGUARDANDO_APROVACAO: "Aguardando aprovação do Financeiro",
+  RECUSADA: "Crédito recusado",
   PAGA: "Paga",
   SUBSTITUIDA: "Substituída",
   VENCIDA: "Vencida",
@@ -713,9 +728,11 @@ export function tomDaSituacao(s: SituacaoCobranca | SituacaoPagamento): TomPilul
     case "AGUARDANDO":
     case "PAGA_AGUARDANDO_CREDITO":
     case "EM_ANALISE":
+    case "AGUARDANDO_APROVACAO":
       return "atencao";
     case "VENCIDA":
     case "CANCELADA":
+    case "RECUSADA":
       return "critico";
     default:
       return "neutro";
@@ -724,12 +741,20 @@ export function tomDaSituacao(s: SituacaoCobranca | SituacaoPagamento): TomPilul
 
 /** Situação em que a tela de pagamento para de consultar a API. */
 export function situacaoTerminal(s: SituacaoPagamento): boolean {
-  return s === "PAGA" || s === "VENCIDA" || s === "CANCELADA" || s === "SUBSTITUIDA";
+  return (
+    s === "PAGA" || s === "VENCIDA" || s === "CANCELADA" || s === "SUBSTITUIDA" || s === "RECUSADA"
+  );
 }
 
-/** Nova versão só de cobrança ABERTA, VENCIDA ou CANCELADA (API: ESP-0). */
+/** Nova versão de cobrança ABERTA, AGUARDANDO_APROVACAO, RECUSADA, VENCIDA ou CANCELADA (API: ESP-0 + J1365 `aceitaNovaVersao`). */
 export function podeNovaVersao(s: SituacaoCobranca): boolean {
-  return s === "ABERTA" || s === "VENCIDA" || s === "CANCELADA";
+  return (
+    s === "ABERTA" ||
+    s === "AGUARDANDO_APROVACAO" ||
+    s === "RECUSADA" ||
+    s === "VENCIDA" ||
+    s === "CANCELADA"
+  );
 }
 
 /** PAGAR só enquanto a cobrança está aberta e há valor líquido a pagar. */

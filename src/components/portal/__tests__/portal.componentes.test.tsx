@@ -580,3 +580,128 @@ describe("Usuário", () => {
     expect(screen.queryByText(/incluir ou excluir usuários/i)).toBeNull();
   });
 });
+
+describe("J1365 (POR-SEG-3): crédito com aprovação do Financeiro", () => {
+  const detalheDe = (c: Cobranca) => ({
+    ok: true as const,
+    cobranca: c,
+    gateway: null,
+    versoes: [],
+  });
+  const situacaoDe = (s: "AGUARDANDO_APROVACAO" | "RECUSADA", sc: Cobranca["situacao"]) => ({
+    ok: true as const,
+    cobrancaId: 1,
+    numero: "P-2026-000001",
+    versao: 1,
+    situacao: s,
+    situacaoCobranca: sc,
+    forma: null,
+    liquidoCentavos: 70000,
+    validade: null,
+    pagoEm: null,
+  });
+
+  it("lista: AGUARDANDO_APROVACAO mostra o aviso, sem Pagar e com Alterar", async () => {
+    const c = cobrancaDe({
+      situacao: "AGUARDANDO_APROVACAO",
+      situacaoPagamento: "AGUARDANDO_APROVACAO",
+      creditoCentavos: 30000,
+      liquidoCentavos: 70000,
+    });
+    const api = apiDuble({
+      cobrancas: vi.fn(async () => ({
+        ok: true as const,
+        disponivel: true,
+        itens: [c],
+        aviso: null,
+      })),
+    });
+    montar(<CobrancasPagina />, api);
+    const linha = await screen.findByTestId(`cobranca-${c.id}`);
+    expect(within(linha).getByText("Aguardando aprovação do Financeiro")).toBeTruthy();
+    expect(within(linha).getByTestId(`cobranca-${c.id}-aprovacao`).textContent).toMatch(
+      /aprovação do Financeiro/,
+    );
+    expect(within(linha).queryByRole("link", { name: /pagar/i })).toBeNull();
+    expect(within(linha).getByRole("button", { name: /alterar/i })).toBeTruthy();
+  });
+
+  it("lista: RECUSADA mostra o motivo do Financeiro, sem Pagar e com Alterar", async () => {
+    const c = cobrancaDe({
+      situacao: "RECUSADA",
+      situacaoPagamento: "RECUSADA",
+      creditoCentavos: 30000,
+      liquidoCentavos: 70000,
+      motivoRecusa: "crédito de outra obra",
+    });
+    const api = apiDuble({
+      cobrancas: vi.fn(async () => ({
+        ok: true as const,
+        disponivel: true,
+        itens: [c],
+        aviso: null,
+      })),
+    });
+    montar(<CobrancasPagina />, api);
+    const linha = await screen.findByTestId(`cobranca-${c.id}`);
+    expect(within(linha).getByText("Crédito recusado")).toBeTruthy();
+    expect(linha.textContent).toMatch(/motivo: crédito de outra obra/);
+    expect(within(linha).queryByRole("link", { name: /pagar/i })).toBeNull();
+    expect(within(linha).getByRole("button", { name: /alterar/i })).toBeTruthy();
+  });
+
+  it("criar cobrança que nasce AGUARDANDO_APROVACAO: sem 'Pagar agora', explica a aprovação", async () => {
+    const api = apiDuble({
+      criarCobranca: vi.fn(async () =>
+        cobrancaDe({
+          situacao: "AGUARDANDO_APROVACAO",
+          situacaoPagamento: "AGUARDANDO_APROVACAO",
+          creditoCentavos: 10050,
+        }),
+      ),
+    });
+    montar(<CobrancasPagina />, api);
+    await abrirMontagem();
+    fireEvent.click(await screen.findByRole("checkbox", { name: /101/ }));
+    fireEvent.change(screen.getByLabelText(/crédito a usar/i), { target: { value: "100,50" } });
+    fireEvent.click(screen.getByRole("button", { name: /criar cobrança/i }));
+    expect(await screen.findByText(/aguarda a aprovação do Financeiro/)).toBeTruthy();
+    expect(screen.queryByRole("link", { name: /pagar agora/i })).toBeNull();
+  });
+
+  it("pagamento AGUARDANDO_APROVACAO: nenhum botão de pagar, nada emitido", async () => {
+    const c = cobrancaDe({
+      situacao: "AGUARDANDO_APROVACAO",
+      situacaoPagamento: "AGUARDANDO_APROVACAO",
+      liquidoCentavos: 70000,
+    });
+    const api = apiDuble({
+      cobranca: vi.fn(async () => detalheDe(c)),
+      situacao: vi.fn(async () => situacaoDe("AGUARDANDO_APROVACAO", "AGUARDANDO_APROVACAO")),
+      pagar: vi.fn(),
+    });
+    montar(<PagamentoPagina id={1} />, api);
+    expect(await screen.findByText(/aguarda a aprovação do Financeiro da Mowig/)).toBeTruthy();
+    expect(screen.getByText("Aguardando aprovação do Financeiro")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /pagar com/i })).toBeNull();
+    expect(api.pagar).not.toHaveBeenCalled();
+  });
+
+  it("pagamento RECUSADA: mostra o motivo, sem pagar, orienta nova versão", async () => {
+    const c = cobrancaDe({
+      situacao: "RECUSADA",
+      situacaoPagamento: "RECUSADA",
+      motivoRecusa: "valor acima do combinado",
+    });
+    const api = apiDuble({
+      cobranca: vi.fn(async () => detalheDe(c)),
+      situacao: vi.fn(async () => situacaoDe("RECUSADA", "RECUSADA")),
+      pagar: vi.fn(),
+    });
+    montar(<PagamentoPagina id={1} />, api);
+    expect(await screen.findByText(/motivo: valor acima do combinado/)).toBeTruthy();
+    expect(screen.getByText(/gere uma nova versão/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /pagar com/i })).toBeNull();
+    expect(api.pagar).not.toHaveBeenCalled();
+  });
+});
