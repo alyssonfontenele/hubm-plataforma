@@ -9,6 +9,7 @@ import {
   mensagemDeErro,
   novaChaveIdempotencia,
   podeNovaVersao,
+  ROTULO_SITUACAO_COBRANCA,
   podePagar,
   PortalApiErro,
   previaTotais,
@@ -100,6 +101,21 @@ describe("regras de situação", () => {
     expect(podePagar({ situacao: "ABERTA", liquidoCentavos: 100 })).toBe(true);
     expect(podePagar({ situacao: "ABERTA", liquidoCentavos: 0 })).toBe(false);
     expect(podePagar({ situacao: "PAGA", liquidoCentavos: 100 })).toBe(false);
+  });
+
+  it("J1365 (POR-SEG-3): AGUARDANDO_APROVACAO e RECUSADA — sem PAGAR, nova versão permitida, RECUSADA encerra a consulta", () => {
+    expect(podePagar({ situacao: "AGUARDANDO_APROVACAO", liquidoCentavos: 100 })).toBe(false);
+    expect(podePagar({ situacao: "RECUSADA", liquidoCentavos: 100 })).toBe(false);
+    expect(podeNovaVersao("AGUARDANDO_APROVACAO")).toBe(true);
+    expect(podeNovaVersao("RECUSADA")).toBe(true);
+    expect(situacaoTerminal("AGUARDANDO_APROVACAO")).toBe(false);
+    expect(situacaoTerminal("RECUSADA")).toBe(true);
+    expect(tomDaSituacao("AGUARDANDO_APROVACAO")).toBe("atencao");
+    expect(tomDaSituacao("RECUSADA")).toBe("critico");
+    expect(ROTULO_SITUACAO_COBRANCA.AGUARDANDO_APROVACAO).toBe(
+      "Aguardando aprovação do Financeiro",
+    );
+    expect(ROTULO_SITUACAO_COBRANCA.RECUSADA).toBe("Crédito recusado");
   });
 
   it("tom da pílula", () => {

@@ -242,6 +242,19 @@ function LinhaCobranca({ c, aoAlterar }: { c: Cobranca; aoAlterar: (c: Cobranca)
           </button>
         </span>
       </div>
+      {c.situacao === "AGUARDANDO_APROVACAO" && (
+        <p className="portal-meta" data-testid={`cobranca-${c.id}-aprovacao`}>
+          O crédito aguarda a aprovação do Financeiro. O pagamento fica disponível depois da
+          aprovação.
+        </p>
+      )}
+      {c.situacao === "RECUSADA" && (
+        <Aviso tipo="erro">
+          O Financeiro recusou o crédito desta cobrança
+          {c.motivoRecusa ? <> — motivo: {c.motivoRecusa}</> : null}. O crédito voltou ao seu saldo;
+          use Alterar para gerar uma nova versão.
+        </Aviso>
+      )}
       {aberta && (
         <div className="portal-cobranca-detalhe">
           {detalhe.isPending && <p className="portal-meta">Carregando…</p>}
@@ -385,6 +398,8 @@ export function CobrancasPagina({ pedidoInicial }: { pedidoInicial?: number }) {
             </Link>
           ) : criada.situacao === "PAGA" ? (
             "Coberta pelo crédito: não há nada a pagar."
+          ) : criada.situacao === "AGUARDANDO_APROVACAO" ? (
+            "O crédito aguarda a aprovação do Financeiro. O pagamento fica disponível depois da aprovação."
           ) : null}
         </Aviso>
       )}

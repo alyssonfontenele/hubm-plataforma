@@ -34,6 +34,8 @@ export function urlSegura(url: string | null | undefined): string | null {
 
 const ROTULO_SITUACAO: Record<SituacaoPagamento, string> = {
   AGUARDANDO: "Aguardando pagamento",
+  AGUARDANDO_APROVACAO: "Aguardando aprovação do Financeiro",
+  RECUSADA: "Crédito recusado",
   PAGA_AGUARDANDO_CREDITO: "Pago, aguardando compensação",
   PAGA: "Paga",
   VENCIDA: "Vencida",
@@ -42,8 +44,24 @@ const ROTULO_SITUACAO: Record<SituacaoPagamento, string> = {
   EM_ANALISE: "Em análise",
 };
 
-function MensagemDaSituacao({ s }: { s: SituacaoPagamento }) {
+function MensagemDaSituacao({ s, motivo }: { s: SituacaoPagamento; motivo?: string | null }) {
   switch (s) {
+    case "AGUARDANDO_APROVACAO":
+      return (
+        <Aviso tipo="info">
+          O crédito desta cobrança aguarda a aprovação do Financeiro da Mowig. O pagamento fica
+          disponível aqui assim que for aprovado. Sem resposta em 72 horas, a cobrança vence e o
+          crédito volta ao seu saldo.
+        </Aviso>
+      );
+    case "RECUSADA":
+      return (
+        <Aviso tipo="erro">
+          O Financeiro da Mowig recusou o crédito desta cobrança
+          {motivo ? <> — motivo: {motivo}</> : null}. O crédito voltou ao seu saldo. Volte às
+          cobranças e gere uma nova versão para pagar.
+        </Aviso>
+      );
     case "PAGA":
       return (
         <Aviso tipo="ok">
@@ -242,7 +260,7 @@ export function PagamentoPagina({ id }: { id: number }) {
         </dl>
       </section>
 
-      {atual && <MensagemDaSituacao s={atual} />}
+      {atual && <MensagemDaSituacao s={atual} motivo={cobranca.motivoRecusa} />}
       {situacao.isError && (
         <Aviso tipo="info">Não conseguimos atualizar a situação agora. Tentaremos de novo.</Aviso>
       )}
