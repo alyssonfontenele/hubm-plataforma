@@ -573,11 +573,16 @@ describe("Usuário", () => {
     const { unmount } = montar(<UsuarioPagina />, apiDuble(), meCom(CAP_GESTOR, "GESTOR"));
     expect(screen.getByText("Loja Teste Ltda")).toBeTruthy();
     expect(screen.getByText("Gestor")).toBeTruthy();
-    expect(screen.getByText(/fale com a mowig/i)).toBeTruthy();
+    // J1430 (POR-SEG-2): o gestor agora gere os usuários pelo portal; o aviso aponta para a aba (antes: "fale com a Mowig").
+    expect(screen.getByText(/convidar, bloquear ou mudar a alçada/i)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Usuários da loja" }).getAttribute("href")).toBe(
+      "/portal/usuarios-loja",
+    );
     unmount();
     montar(<UsuarioPagina />, apiDuble(), meCom(CAP_CONSULTA, "CONSULTA"));
     expect(screen.getByText("Consulta")).toBeTruthy();
-    expect(screen.queryByText(/incluir ou excluir usuários/i)).toBeNull();
+    expect(screen.queryByText(/convidar, bloquear ou mudar a alçada/i)).toBeNull();
+    expect(screen.queryByRole("link", { name: "Usuários da loja" })).toBeNull();
   });
 });
 

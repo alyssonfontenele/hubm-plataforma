@@ -2,7 +2,7 @@
 // Função RESTRITA do Portal Mowig (J558 · POR-H1/H8; J661 testes). Chamada só pelo ERP (servidor a servidor), nunca pelo navegador.
 // Autenticação: Authorization: Bearer <PORTAL_ADMIN_TOKEN>, comparado em tempo constante. O segredo da função é guardado
 // como digest SHA-256 (PORTAL_ADMIN_TOKEN_SHA256) — o valor do token só existe no Secret Manager do GCP (hubm-portal-admin-token).
-// Só 4 ações: convidar, reenviar, desativar, reativar. Não lê nem lista usuários; só age sobre usuários com app_metadata.tipo = 'lojista'
+// Só 5 ações: convidar, reenviar, desativar, reativar e (J1430) redefinir_senha. Não lê nem lista usuários; só age sobre usuários com app_metadata.tipo = 'lojista'
 // (um e-mail/sub de colaborador é recusado, nunca convertido).
 //
 // J661: a lógica saiu do index.ts para cá, com as dependências (Auth Admin, SQL, ambiente) injetadas — assim o vitest exercita
@@ -12,7 +12,7 @@ const JSON_HEADERS = { 'Content-Type': 'application/json', 'Cache-Control': 'no-
 const BAN_LONGO = '876000h' // ~100 anos: "banido" até reativar
 export const REDIRECT_PADRAO = 'https://hubm.mowig.ind.br/auth/callback'
 
-export type Acao = 'convidar' | 'reenviar' | 'desativar' | 'reativar'
+export type Acao = 'convidar' | 'reenviar' | 'desativar' | 'reativar' | 'redefinir_senha'
 export type Situacao = 'CONVITE_ENVIADO' | 'ATIVO' | 'DESATIVADO'
 
 export interface UsuarioAuth {
@@ -110,7 +110,7 @@ export async function tratar(req: Request, deps: Dependencias): Promise<Response
   }
 
   const acao = corpo.acao as Acao
-  if (!['convidar', 'reenviar', 'desativar', 'reativar'].includes(acao)) {
+  if (!['convidar', 'reenviar', 'desativar', 'reativar', 'redefinir_senha'].includes(acao)) {
     return resposta(400, { ok: false, erro: 'ação inválida' })
   }
   const email = typeof corpo.email === 'string' ? corpo.email.trim().toLowerCase() : ''
@@ -172,11 +172,21 @@ export async function tratar(req: Request, deps: Dependencias): Promise<Response
       return saida(u, situacaoDe(u), { emailEnviado: true })
     }
 
-    // desativar / reativar: por sub (preferido) ou e-mail
+    // desativar / reativar / redefinir_senha: por sub (preferido) ou e-mail
     if (!sub && !email) return resposta(400, { ok: false, erro: 'informe sub ou email' })
     const u = await buscar()
     if (!u) return resposta(404, { ok: false, erro: 'usuário não encontrado' })
     if (!ehLojista(u)) return resposta(409, { ok: false, erro: 'o usuário não é lojista' })
+
+    if (acao === 'redefinir_senha') {
+      // J1430 (POR-SEG-2): o gestor da loja (pelo ERP) pede a troca de senha de um usuário da loja = e-mail de redefinição do Supabase.
+      // Desativado não recebe (reative antes); o e-mail vai para o endereço do próprio usuário no Auth, nunca para outro.
+      if (situacaoDe(u) === 'DESATIVADO') return resposta(409, { ok: false, erro: 'usuário desativado; reative antes', sub: u.id })
+      if (!u.email) return resposta(409, { ok: false, erro: 'usuário sem e-mail' })
+      const r = await admin.resetPasswordForEmail(u.email, { redirectTo })
+      if (r.error) return resposta(502, { ok: false, erro: 'falha ao enviar a redefinição', detalhe: r.error.message, sub: u.id })
+      return saida(u, situacaoDe(u), { emailEnviado: true })
+    }
 
     if (acao === 'desativar') {
       const r = await admin.updateUserById(u.id, { ban_duration: BAN_LONGO })

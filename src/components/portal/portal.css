@@ -1293,3 +1293,161 @@
   width: auto;
   flex: none;
 }
+
+/* ---------- J1430: VER COMO A LOJA (faixa fixa, só leitura) e USUÁRIOS DA LOJA ---------- */
+.portal-faixa-ver-como {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  min-height: 44px;
+  padding: 8px 24px;
+  background: var(--atencao-fundo);
+  color: var(--atencao-texto);
+  border-bottom: 2px solid var(--atencao-texto);
+  font-size: 13px;
+  letter-spacing: 0.12em;
+}
+.portal-faixa-ver-como-acoes {
+  display: flex;
+  gap: 16px;
+}
+.portal-faixa-ver-como-link {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  letter-spacing: normal;
+  color: var(--atencao-texto);
+  text-decoration: underline;
+  cursor: pointer;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+}
+.portal-faixa-ver-como-link:focus-visible {
+  outline: 2px solid var(--atencao-texto);
+  outline-offset: 2px;
+}
+
+.portal-usuarios,
+.portal-lojas {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.portal-usuario {
+  display: grid;
+  /* colunas fixas: cada linha é um grid próprio, então nada de `auto` (o cabeçalho tem de alinhar com as linhas) */
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 2fr);
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--divisoria);
+}
+.portal-usuario > span {
+  text-align: left;
+  justify-self: start;
+}
+.portal-usuario > .portal-cobranca-acoes {
+  justify-self: end;
+}
+.portal-usuario:last-child {
+  border-bottom: 0;
+}
+.portal-usuario-cabecalho {
+  min-height: 0;
+  padding: 0 0 8px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--grafite);
+}
+.portal-usuario-nome {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.portal-usuario-email {
+  overflow-wrap: anywhere;
+}
+.portal-usuario-alcada {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.portal-usuario-select {
+  height: var(--altura-controle-toque);
+  border: 1px solid var(--borda-campo);
+  border-radius: 0;
+  background: var(--superficie);
+  color: var(--tinta);
+  font: inherit;
+  padding: 0 8px;
+}
+.portal-usuario-select:focus-visible {
+  outline: 2px solid var(--preto);
+  outline-offset: 1px;
+}
+.portal-form-convite {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+.portal-form-convite > .portal-aviso,
+.portal-form-convite > .portal-acoes {
+  grid-column: 1 / -1;
+}
+.portal-busca-loja {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.portal-busca-loja .portal-campo {
+  flex: 1;
+  margin: 0;
+}
+.portal-busca-loja .portal-botao {
+  width: auto;
+  padding: 0 20px;
+  height: var(--altura-controle-toque);
+}
+.portal-loja-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 56px;
+  border-bottom: 1px solid var(--divisoria);
+}
+.portal-loja-item:last-child {
+  border-bottom: 0;
+}
+@media (max-width: 760px) {
+  .portal-usuario {
+    grid-template-columns: 1fr auto;
+    gap: 6px 12px;
+  }
+  .portal-usuario-cabecalho {
+    display: none;
+  }
+  .portal-form-convite {
+    grid-template-columns: 1fr;
+  }
+  .portal-busca-loja,
+  .portal-loja-item {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .portal-faixa-ver-como {
+    padding: 8px 16px;
+  }
+}

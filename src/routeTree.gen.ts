@@ -33,6 +33,8 @@ import { Route as PortalEntrarRouteImport } from './routes/portal.entrar'
 import { Route as PortalEnviosRouteImport } from './routes/portal.envios'
 import { Route as PortalEsqueciRouteImport } from './routes/portal.esqueci'
 import { Route as PortalUsuarioRouteImport } from './routes/portal.usuario'
+import { Route as PortalUsuariosLojaRouteImport } from './routes/portal.usuarios-loja'
+import { Route as PortalVerComoRouteImport } from './routes/portal.ver-como'
 import { Route as SuperadminDashboardRouteImport } from './routes/superadmin/dashboard'
 import { Route as AuthenticatedAppIndexRouteImport } from './routes/_authenticated/app/index'
 import { Route as AuthenticatedContratosIndexRouteImport } from './routes/_authenticated/contratos/index'
@@ -170,6 +172,16 @@ const PortalUsuarioRoute = PortalUsuarioRouteImport.update({
   path: '/usuario',
   getParentRoute: () => PortalRoute,
 } as any)
+const PortalUsuariosLojaRoute = PortalUsuariosLojaRouteImport.update({
+  id: '/usuarios-loja',
+  path: '/usuarios-loja',
+  getParentRoute: () => PortalRoute,
+} as any)
+const PortalVerComoRoute = PortalVerComoRouteImport.update({
+  id: '/ver-como',
+  path: '/ver-como',
+  getParentRoute: () => PortalRoute,
+} as any)
 const SuperadminDashboardRoute = SuperadminDashboardRouteImport.update({
   id: '/dashboard',
   path: '/dashboard',
@@ -289,6 +301,8 @@ export interface FileRoutesByFullPath {
   '/portal/envios': typeof PortalEnviosRoute
   '/portal/esqueci': typeof PortalEsqueciRoute
   '/portal/usuario': typeof PortalUsuarioRoute
+  '/portal/usuarios-loja': typeof PortalUsuariosLojaRoute
+  '/portal/ver-como': typeof PortalVerComoRoute
   '/superadmin/dashboard': typeof SuperadminDashboardRoute
   '/portal/': typeof PortalIndexRoute
   '/contratos/backlog': typeof AuthenticatedContratosBacklogRoute
@@ -327,6 +341,8 @@ export interface FileRoutesByTo {
   '/portal/envios': typeof PortalEnviosRoute
   '/portal/esqueci': typeof PortalEsqueciRoute
   '/portal/usuario': typeof PortalUsuarioRoute
+  '/portal/usuarios-loja': typeof PortalUsuariosLojaRoute
+  '/portal/ver-como': typeof PortalVerComoRoute
   '/superadmin/dashboard': typeof SuperadminDashboardRoute
   '/portal': typeof PortalIndexRoute
   '/contratos/backlog': typeof AuthenticatedContratosBacklogRoute
@@ -371,6 +387,8 @@ export interface FileRoutesById {
   '/portal/envios': typeof PortalEnviosRoute
   '/portal/esqueci': typeof PortalEsqueciRoute
   '/portal/usuario': typeof PortalUsuarioRoute
+  '/portal/usuarios-loja': typeof PortalUsuariosLojaRoute
+  '/portal/ver-como': typeof PortalVerComoRoute
   '/superadmin/dashboard': typeof SuperadminDashboardRoute
   '/portal/': typeof PortalIndexRoute
   '/_authenticated/contratos/backlog': typeof AuthenticatedContratosBacklogRoute
@@ -415,6 +433,8 @@ export interface FileRouteTypes {
     | '/portal/envios'
     | '/portal/esqueci'
     | '/portal/usuario'
+    | '/portal/usuarios-loja'
+    | '/portal/ver-como'
     | '/superadmin/dashboard'
     | '/portal/'
     | '/contratos/backlog'
@@ -453,6 +473,8 @@ export interface FileRouteTypes {
     | '/portal/envios'
     | '/portal/esqueci'
     | '/portal/usuario'
+    | '/portal/usuarios-loja'
+    | '/portal/ver-como'
     | '/superadmin/dashboard'
     | '/portal'
     | '/contratos/backlog'
@@ -496,6 +518,8 @@ export interface FileRouteTypes {
     | '/portal/envios'
     | '/portal/esqueci'
     | '/portal/usuario'
+    | '/portal/usuarios-loja'
+    | '/portal/ver-como'
     | '/superadmin/dashboard'
     | '/portal/'
     | '/_authenticated/contratos/backlog'
@@ -701,6 +725,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PortalUsuarioRouteImport
       parentRoute: typeof PortalRoute
     }
+    '/portal/usuarios-loja': {
+      id: '/portal/usuarios-loja'
+      path: '/usuarios-loja'
+      fullPath: '/portal/usuarios-loja'
+      preLoaderRoute: typeof PortalUsuariosLojaRouteImport
+      parentRoute: typeof PortalRoute
+    }
+    '/portal/ver-como': {
+      id: '/portal/ver-como'
+      path: '/ver-como'
+      fullPath: '/portal/ver-como'
+      preLoaderRoute: typeof PortalVerComoRouteImport
+      parentRoute: typeof PortalRoute
+    }
     '/superadmin/dashboard': {
       id: '/superadmin/dashboard'
       path: '/dashboard'
@@ -903,6 +941,8 @@ interface PortalRouteChildren {
   PortalEnviosRoute: typeof PortalEnviosRoute
   PortalEsqueciRoute: typeof PortalEsqueciRoute
   PortalUsuarioRoute: typeof PortalUsuarioRoute
+  PortalUsuariosLojaRoute: typeof PortalUsuariosLojaRoute
+  PortalVerComoRoute: typeof PortalVerComoRoute
   PortalIndexRoute: typeof PortalIndexRoute
   PortalColetaIdRoute: typeof PortalColetaIdRoute
   PortalEnvioIdRoute: typeof PortalEnvioIdRoute
@@ -919,6 +959,8 @@ const PortalRouteChildren: PortalRouteChildren = {
   PortalEnviosRoute: PortalEnviosRoute,
   PortalEsqueciRoute: PortalEsqueciRoute,
   PortalUsuarioRoute: PortalUsuarioRoute,
+  PortalUsuariosLojaRoute: PortalUsuariosLojaRoute,
+  PortalVerComoRoute: PortalVerComoRoute,
   PortalIndexRoute: PortalIndexRoute,
   PortalColetaIdRoute: PortalColetaIdRoute,
   PortalEnvioIdRoute: PortalEnvioIdRoute,
@@ -959,6 +1001,7 @@ const rootRouteChildren: RootRouteChildren = {
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
+
 
 import type { getRouter } from './router.tsx'
 import type { startInstance } from './start.ts'

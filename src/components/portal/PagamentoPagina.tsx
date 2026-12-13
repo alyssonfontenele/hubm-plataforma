@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { usePortalApi } from "@/components/portal/PortalCasca";
+import { usePortalApi, useSomenteLeitura } from "@/components/portal/PortalCasca";
 import { Aviso, BotaoCopiar, Pilula } from "@/components/portal/ui";
 import {
   brlDeCentavos,
@@ -160,6 +160,7 @@ function DadosBoleto({ p }: { p: Pagamento }) {
 export function PagamentoPagina({ id }: { id: number }) {
   const api = usePortalApi();
   const qc = useQueryClient();
+  const somenteLeitura = useSomenteLeitura();
   const detalhe = useQuery({
     queryKey: ["portal", "cobranca", id],
     queryFn: () => api.cobranca(id),
@@ -223,7 +224,8 @@ export function PagamentoPagina({ id }: { id: number }) {
   const emitido = pagamento ?? null;
   const formaEscolhida = emitido?.forma ?? gateway?.forma ?? null;
   const aguardando = atual === null || atual === "AGUARDANDO";
-  const aindaPodeEmitir = podePagar(cobranca) && aguardando;
+  // J1430 (POR-ALC-1): vendo como a loja = só leitura; sem PIX/boleto (a API também recusa com 403).
+  const aindaPodeEmitir = !somenteLeitura && podePagar(cobranca) && aguardando;
 
   return (
     <>

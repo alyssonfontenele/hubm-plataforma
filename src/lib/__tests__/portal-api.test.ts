@@ -429,3 +429,116 @@ describe("envios · contrato v2 (J1363 → J1364)", () => {
     ]);
   });
 });
+
+// ---------------------------------------------------------------------------------------------------------------------
+// J1430 — usuários da loja e VER COMO A LOJA (dados sintéticos)
+// ---------------------------------------------------------------------------------------------------------------------
+import { usuariosVigentes, type UsuarioLoja } from "@/lib/portal-api";
+import { buscarLojasVerComo, isEquipeMowigUser, VerComoErro } from "@/lib/portal-ver-como";
+
+describe("J1430 cliente da API", () => {
+  it("ver como a loja: toda chamada leva X-Portal-Ver-Como; sem loja escolhida, não leva", async () => {
+    const fetchImpl = vi.fn(async () => respostaJson({ usuarios: [] }));
+    await criarPortalApi(async () => "tok", {
+      baseUrl: "https://api.example",
+      fetchImpl,
+      verComoLoja: 9001,
+    }).usuarios();
+    const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("https://api.example/v1/portal/usuarios");
+    expect((init.headers as Record<string, string>)["X-Portal-Ver-Como"]).toBe("9001");
+    fetchImpl.mockClear();
+    await criarPortalApi(async () => "tok", {
+      baseUrl: "https://api.example",
+      fetchImpl,
+    }).usuarios();
+    const [, init2] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
+    expect(init2.headers as Record<string, string>).not.toHaveProperty("X-Portal-Ver-Como");
+  });
+
+  it("ações do gestor: caminhos e corpos do contrato (sem loja, cliente ou e-mail do alvo no corpo)", async () => {
+    const fetchImpl = vi.fn(async () => respostaJson({ ok: true, usuario: {} }));
+    const api = criarPortalApi(async () => "tok", { baseUrl: "https://api.example", fetchImpl });
+    await api.bloquearUsuario(7);
+    await api.desbloquearUsuario(7);
+    await api.mudarAlcada(7, "FINANCEIRO");
+    await api.redefinirSenha(7);
+    const chamadas = (fetchImpl.mock.calls as unknown as [string, RequestInit][]).map(([u, i]) => [
+      u.replace("https://api.example/v1/portal", ""),
+      i.method,
+      i.body,
+    ]);
+    expect(chamadas).toEqual([
+      ["/usuarios/7/bloquear", "POST", "{}"],
+      ["/usuarios/7/desbloquear", "POST", "{}"],
+      ["/usuarios/7/alcada", "POST", JSON.stringify({ alcada: "FINANCEIRO" })],
+      ["/usuarios/7/redefinir-senha", "POST", "{}"],
+    ]);
+  });
+
+  it("409 PROPRIO_USUARIO mostra a mensagem do servidor (diz a ação); escrita no ver-como = só leitura", () => {
+    const msg = "Você não pode mudar a sua própria alçada. Peça a outro gestor da loja.";
+    expect(mensagemDeErro(new PortalApiErro(409, "PROPRIO_USUARIO", msg))).toBe(msg);
+    expect(mensagemDeErro(new PortalApiErro(403, "VER_COMO_SO_LEITURA", "x"))).toBe(
+      "Você está vendo como a loja: só leitura.",
+    );
+  });
+
+  it("usuariosVigentes: um por e-mail (o vínculo mais novo), ativos antes dos bloqueados", () => {
+    const u = (
+      id: number,
+      email: string,
+      situacao: "ATIVO" | "BLOQUEADO",
+      nome: string,
+    ): UsuarioLoja => ({
+      id,
+      email,
+      nome,
+      alcada: "CONSULTA",
+      situacao,
+      desde: "2026-12-01",
+      bloqueadoEm: null,
+      contaHubm: null,
+      voce: false,
+    });
+    const r = usuariosVigentes([
+      u(1, "a@x.example", "BLOQUEADO", "Ana"),
+      u(3, "A@x.example", "ATIVO", "Ana"),
+      u(2, "b@x.example", "BLOQUEADO", "Bia"),
+      u(4, "c@x.example", "ATIVO", "Caio"),
+    ]);
+    expect(r.map((x) => x.id)).toEqual([3, 4, 2]);
+  });
+
+  it("seletor: busca com q; recusa do servidor vira mensagem clara", async () => {
+    const ok = vi.fn(async () =>
+      respostaJson({
+        ok: true,
+        perfis: ["ADMIN"],
+        lojas: [{ numero: 1, nome: "L", razaoSocial: null, cnpj: null }],
+      }),
+    );
+    const r = await buscarLojasVerComo("tok", " alfa ", {
+      baseUrl: "https://api.example",
+      fetchImpl: ok,
+    });
+    expect((ok.mock.calls[0] as unknown as [string])[0]).toBe(
+      "https://api.example/v1/equipe-portal/ver-como/lojas?q=alfa",
+    );
+    expect(r.perfis).toEqual(["ADMIN"]);
+    const negado = vi.fn(async () =>
+      respostaJson({ ok: false, codigo: "SEM_PERFIL", erro: "x" }, 403),
+    );
+    await expect(
+      buscarLojasVerComo("tok", "", { baseUrl: "https://api.example", fetchImpl: negado }),
+    ).rejects.toBeInstanceOf(VerComoErro);
+  });
+
+  it("login de equipe = Google e não lojista", () => {
+    const user = (app_metadata: Record<string, unknown>) => ({ app_metadata }) as never;
+    expect(isEquipeMowigUser(user({ provider: "google" }))).toBe(true);
+    expect(isEquipeMowigUser(user({ provider: "google", tipo: "lojista" }))).toBe(false);
+    expect(isEquipeMowigUser(user({ provider: "email" }))).toBe(false);
+    expect(isEquipeMowigUser(null)).toBe(false);
+  });
+});
