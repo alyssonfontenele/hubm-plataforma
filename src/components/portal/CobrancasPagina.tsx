@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { usePortalApi, usePortalMe } from "@/components/portal/PortalCasca";
+import { usePortalApi, usePortalMe, useSomenteLeitura } from "@/components/portal/PortalCasca";
 import { Aviso, Pilula } from "@/components/portal/ui";
 import {
   brlDeCentavos,
@@ -195,6 +195,8 @@ function MontarCobranca({
 
 function LinhaCobranca({ c, aoAlterar }: { c: Cobranca; aoAlterar: (c: Cobranca) => void }) {
   const api = usePortalApi();
+  // J1430 (POR-ALC-1): vendo como a loja = só leitura; os botões de ação nem aparecem (a API também recusa com 403).
+  const leitura = useSomenteLeitura();
   const [aberta, setAberta] = useState(false);
   const detalhe = useQuery({
     queryKey: ["portal", "cobranca", c.id],
@@ -214,7 +216,7 @@ function LinhaCobranca({ c, aoAlterar }: { c: Cobranca; aoAlterar: (c: Cobranca)
         <span className="portal-centro-num">{dataBr(c.validade)}</span>
         <span className="portal-dinheiro">{brlDeCentavos(c.liquidoCentavos)}</span>
         <span className="portal-cobranca-acoes">
-          {podePagar(c) && (
+          {!leitura && podePagar(c) && (
             <Link
               to="/portal/pagamento/$id"
               params={{ id: String(c.id) }}
@@ -223,7 +225,7 @@ function LinhaCobranca({ c, aoAlterar }: { c: Cobranca; aoAlterar: (c: Cobranca)
               Pagar
             </Link>
           )}
-          {podeNovaVersao(c.situacao) && (
+          {!leitura && podeNovaVersao(c.situacao) && (
             <button
               type="button"
               className="portal-botao portal-botao-secundario portal-botao-pequeno"
@@ -288,6 +290,7 @@ export function CobrancasPagina({ pedidoInicial }: { pedidoInicial?: number }) {
   const api = usePortalApi();
   const me = usePortalMe();
   const habilitado = me.capacidades.cobranca;
+  const leitura = useSomenteLeitura();
   const lista = useQuery({
     queryKey: ["portal", "cobrancas"],
     queryFn: () => api.cobrancas(),
@@ -365,7 +368,7 @@ export function CobrancasPagina({ pedidoInicial }: { pedidoInicial?: number }) {
     <>
       <div className="portal-titulo-linha">
         <h1 className="portal-titulo">Cobranças</h1>
-        {!edicao && (
+        {!edicao && !leitura && (
           <button
             type="button"
             className="portal-botao portal-botao-pequeno"

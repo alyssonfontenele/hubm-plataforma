@@ -288,6 +288,34 @@ describe("desativar e reativar", () => {
   });
 });
 
+describe("redefinir_senha (J1430 · gestor da loja pelo ERP)", () => {
+  it("manda o e-mail de redefinição do Supabase para o e-mail DO usuário no Auth (por sub), sem banir nem apagar sessão", async () => {
+    mundo.usuarios.push(usuario({ id: SUB_A, email: "loja@exemplo.test", email_confirmed_at: "2026-10-01T00:00:00Z" }));
+    const r = await tratar(req({ acao: "redefinir_senha", sub: SUB_A, email: "outro@exemplo.test" }), deps);
+    expect(await json(r)).toMatchObject({ ok: true, sub: SUB_A, situacao: "ATIVO", emailEnviado: true });
+    expect(mundo.chamadas).toEqual(["reset:loja@exemplo.test:https://hubm.mowig.ind.br/auth/callback"]);
+    expect(mundo.sessoesApagadas).toEqual([]);
+  });
+
+  it("desativado = 409; não lojista = 409; inexistente = 404; sem sub nem e-mail = 400; nada enviado", async () => {
+    mundo.usuarios.push(usuario({ id: SUB_A, email: "off@exemplo.test", banned_until: "2999-01-01T00:00:00Z" }));
+    expect((await tratar(req({ acao: "redefinir_senha", sub: SUB_A }), deps)).status).toBe(409);
+    mundo.usuarios.push(usuario({ id: SUB_COLAB, email: "colab@exemplo.test", raw_app_meta_data: {} }));
+    expect((await tratar(req({ acao: "redefinir_senha", sub: SUB_COLAB }), deps)).status).toBe(409);
+    expect((await tratar(req({ acao: "redefinir_senha", email: "ninguem@exemplo.test" }), deps)).status).toBe(404);
+    expect((await tratar(req({ acao: "redefinir_senha" }), deps)).status).toBe(400);
+    expect(mundo.chamadas).toEqual([]);
+  });
+
+  it("falha do Auth = 502 sem vazar o corpo", async () => {
+    mundo.usuarios.push(usuario({ id: SUB_A, email: "loja@exemplo.test", email_confirmed_at: "2026-10-01T00:00:00Z" }));
+    mundo.erroNo = "reset";
+    const r = await tratar(req({ acao: "redefinir_senha", sub: SUB_A }), deps);
+    expect(r.status).toBe(502);
+    expect(JSON.stringify(await json(r))).not.toContain(TOKEN);
+  });
+});
+
 describe("situacaoDe", () => {
   const base = usuario({ id: SUB_A, email: "a@b.co" });
   it("banimento no futuro = DESATIVADO; passado não conta", () => {

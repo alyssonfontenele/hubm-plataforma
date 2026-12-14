@@ -37,6 +37,52 @@ export interface PortalMe {
     nomeFantasia: string | null;
     cnpj: string | null;
   };
+  /** J1430 (POR-ALC-1): equipe da Mowig vendo como a loja — a tela esconde todo botão de ação. */
+  somenteLeitura?: boolean;
+  verComo?: { perfil: PerfilVerComo; escopo: "COMPLETO" | "COBRANCA"; email: string };
+}
+
+export type PerfilVerComo =
+  "ADMIN" | "DIRETORIA" | "SUPERVISAO_COMERCIAL" | "REPRESENTANTE" | "FINANCEIRO";
+
+// ---------------------------------------------------------------------------------------------------------------------
+// J1430 (POR-SEG-2) — usuários da loja geridos pelo GESTOR (contrato mowig-api #1372 + J1430)
+// ---------------------------------------------------------------------------------------------------------------------
+export const ALCADAS: readonly PapelPortal[] = ["GESTOR", "FINANCEIRO", "IMPLANTADOR", "CONSULTA"];
+
+export interface UsuarioLoja {
+  id: number;
+  email: string;
+  nome: string | null;
+  alcada: PapelPortal;
+  situacao: "ATIVO" | "BLOQUEADO";
+  desde: string;
+  bloqueadoEm: string | null;
+  /** Situação da conta no HubM (CONVITE_ENVIADO | ATIVO | DESATIVADO); null = sem retorno do HubM. */
+  contaHubm: string | null;
+  /** Última abertura do portal (null = nunca entrou). */
+  ultimoAcesso?: string | null;
+  voce: boolean;
+}
+
+/** A lista da API traz o histórico da loja (um desbloqueio cria vínculo novo): fica só o mais novo de cada e-mail. */
+export function usuariosVigentes(lista: UsuarioLoja[]): UsuarioLoja[] {
+  const vistos = new Set<string>();
+  return [...lista]
+    .sort((a, b) => b.id - a.id)
+    .filter((u) => {
+      const chave = u.email.toLowerCase();
+      if (vistos.has(chave)) return false;
+      vistos.add(chave);
+      return true;
+    })
+    .sort((a, b) =>
+      a.situacao === b.situacao
+        ? (a.nome ?? a.email).localeCompare(b.nome ?? b.email, "pt-BR")
+        : a.situacao === "ATIVO"
+          ? -1
+          : 1,
+    );
 }
 
 export const COLUNAS_QUADRO = [
@@ -420,6 +466,21 @@ export class PortalApiErro extends Error {
 
 /** Textos humanos por código de erro da API; sem código conhecido cai no texto da API (já humano) ou no genérico. */
 const MENSAGENS: Record<string, string> = {
+  // J1430: usuários da loja e ver como a loja (PROPRIO_USUARIO e USUARIO_BLOQUEADO usam a mensagem do servidor, que diz a ação)
+  EMAIL_EM_USO: "Este e-mail já tem acesso ao portal.",
+  JA_BLOQUEADO: "Este usuário já está bloqueado.",
+  JA_ATIVO: "Este usuário já está ativo.",
+  MESMA_ALCADA: "O usuário já tem esta alçada.",
+  USUARIO_INEXISTENTE: "Usuário não encontrado. Atualize a lista.",
+  IDENTIDADE_DESLIGADA: "Gestão de acessos indisponível neste momento. Tente mais tarde.",
+  HUBM_FALHA: "Não conseguimos falar com o serviço de login. Tente de novo em instantes.",
+  VER_COMO_SO_LEITURA: "Você está vendo como a loja: só leitura.",
+  VER_COMO_FORA_DO_ESCOPO: "Seu perfil vê só cobrança e crédito desta loja.",
+  LOJA_FORA_DO_ESCOPO: "Esta loja não está entre as suas.",
+  SEM_PERFIL: "Seu perfil na Mowig não dá acesso a ver como a loja.",
+  CONTA_NAO_E_DE_EQUIPE: "Ver como a loja só pelo login de equipe da Mowig (Google).",
+  VER_COMO_LOJA_INEXISTENTE: "Loja não encontrada.",
+  VER_COMO_LOJA_INVALIDA: "Loja inválida.",
   NAO_ENCONTRADA: "Não encontramos este item.",
   PEDIDO_NAO_COBRAVEL: "Um dos pedidos não pode mais entrar em cobrança. Atualize a lista.",
   CREDITO_INSUFICIENTE: "O crédito informado é maior que o saldo disponível.",
@@ -507,6 +568,22 @@ export interface PortalApi {
   salvarCabecalho(id: number, corpo: CamposCabecalho): Promise<EnvioPortal>;
   salvarPadroes(id: number, corpo: CorpoPadroes): Promise<EnvioPortal>;
   enviarArquivo(id: number, tipo: TipoArquivo, arquivo: File): Promise<EnvioPortal>;
+  // usuários da loja (J1430 · POR-SEG-2)
+  usuarios(): Promise<UsuarioLoja[]>;
+  convidarUsuario(corpo: {
+    email: string;
+    nome: string;
+    alcada: PapelPortal;
+  }): Promise<UsuarioLoja>;
+  bloquearUsuario(
+    id: number,
+  ): Promise<{ usuario: UsuarioLoja; hubm: { ok: boolean; erro: string | null } }>;
+  desbloquearUsuario(id: number): Promise<UsuarioLoja>;
+  mudarAlcada(
+    id: number,
+    alcada: PapelPortal,
+  ): Promise<{ usuario: UsuarioLoja; trocaDeSenha: { ok: boolean; erro: string | null } }>;
+  redefinirSenha(id: number): Promise<UsuarioLoja>;
 }
 
 /** Chave de idempotência: um UUID novo por ação do usuário (a API pede 8–200 caracteres [A-Za-z0-9_.:-]). */
@@ -519,10 +596,14 @@ export function novaChaveIdempotencia(): string {
 
 export function criarPortalApi(
   obterToken: ObterToken,
-  opcoes: { baseUrl?: string; fetchImpl?: typeof fetch } = {},
+  opcoes: { baseUrl?: string; fetchImpl?: typeof fetch; verComoLoja?: number | null } = {},
 ): PortalApi {
   const base = (opcoes.baseUrl ?? PORTAL_API_URL).replace(/\/$/, "");
   const f = opcoes.fetchImpl ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
+  // J1430 (POR-ALC-1): equipe vendo como a loja — o servidor confere a loja contra a matriz a cada chamada (e recusa escrita).
+  const verComo: Record<string, string> = opcoes.verComoLoja
+    ? { "X-Portal-Ver-Como": String(opcoes.verComoLoja) }
+    : {};
 
   async function chamar<T>(
     caminho: string,
@@ -530,7 +611,7 @@ export function criarPortalApi(
   ): Promise<T> {
     const token = await obterToken();
     if (!token) throw new PortalApiErro(401, null, "Sessão expirada. Entre novamente.");
-    const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
+    const headers: Record<string, string> = { Authorization: `Bearer ${token}`, ...verComo };
     if (init.corpo !== undefined) headers["Content-Type"] = "application/json";
     if (init.chave) headers["Idempotency-Key"] = init.chave;
     let resp: Response;
@@ -587,7 +668,7 @@ export function criarPortalApi(
       let resp: Response;
       try {
         resp = await f(`${base}/v1/portal/coletas/${coletaId}/documentos/${docId}`, {
-          headers: { Authorization: `Bearer ${token}` },
+          headers: { Authorization: `Bearer ${token}`, ...verComo },
         });
       } catch {
         throw new PortalApiErro(0, null, "Sem conexão com o servidor.");
@@ -645,6 +726,27 @@ export function criarPortalApi(
       normalizarEnvio(await post<EnvioResposta>(`/envios/${id}/confirmar`, {}, chave)),
     // contrato v2 (J1363): padrões, cabeçalho e arquivo.
     ...criarEnviosApiV2<EnvioPortal>(chamar, (r) => normalizarEnvio(r as EnvioResposta)),
+    // usuários da loja (J1430): a loja é sempre a do token; o corpo nunca leva loja, cliente ou papel.
+    usuarios: async () => (await chamar<{ usuarios: UsuarioLoja[] }>("/usuarios")).usuarios,
+    convidarUsuario: async (corpo) =>
+      (await chamar<{ usuario: UsuarioLoja }>("/usuarios", { metodo: "POST", corpo })).usuario,
+    bloquearUsuario: (id) => chamar(`/usuarios/${id}/bloquear`, { metodo: "POST", corpo: {} }),
+    desbloquearUsuario: async (id) =>
+      (
+        await chamar<{ usuario: UsuarioLoja }>(`/usuarios/${id}/desbloquear`, {
+          metodo: "POST",
+          corpo: {},
+        })
+      ).usuario,
+    mudarAlcada: (id, alcada) =>
+      chamar(`/usuarios/${id}/alcada`, { metodo: "POST", corpo: { alcada } }),
+    redefinirSenha: async (id) =>
+      (
+        await chamar<{ usuario: UsuarioLoja }>(`/usuarios/${id}/redefinir-senha`, {
+          metodo: "POST",
+          corpo: {},
+        })
+      ).usuario,
   };
 }
 

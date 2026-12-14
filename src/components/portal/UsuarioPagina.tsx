@@ -1,5 +1,5 @@
 // Portal Mowig (J661) — tela "Usuário": dados da loja, papel, sair.
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useAuth } from "@/contexts/AuthContext";
 import { usePortalMe } from "@/components/portal/PortalCasca";
 import { ROTULO_PAPEL } from "@/lib/portal-api";
@@ -50,8 +50,14 @@ export function UsuarioPagina() {
             <dd>{ROTULO_PAPEL[me.usuario.papel] ?? me.usuario.papel}</dd>
           </div>
         </dl>
-        {me.capacidades.gerirLoja && (
-          <p className="portal-meta">Para incluir ou excluir usuários da loja, fale com a Mowig.</p>
+        {me.capacidades.gerirLoja && !me.somenteLeitura && (
+          <p className="portal-meta">
+            Para convidar, bloquear ou mudar a alçada dos usuários da loja, abra{" "}
+            <Link to="/portal/usuarios-loja" className="portal-link">
+              Usuários da loja
+            </Link>
+            .
+          </p>
         )}
         <div className="portal-acoes">
           <button
