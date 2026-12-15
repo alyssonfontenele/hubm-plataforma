@@ -2,7 +2,7 @@
 // A tela só guarda QUAL loja a pessoa escolheu (sessionStorage da aba). Quem pode ver qual loja, e o quê, decide o servidor
 // (matriz do Cerne, mowig-api) a cada chamada: a loja escolhida aqui nunca alarga o escopo. Sempre só leitura.
 import type { User } from "@supabase/supabase-js";
-import { PORTAL_API_URL, isLojistaUser } from "@/lib/portal";
+import { isLojistaUser, portalApiUrl } from "@/lib/portal";
 import type { PerfilVerComo } from "@/lib/portal-api";
 
 const CHAVE = "portal.verComo.loja";
@@ -94,9 +94,16 @@ const MENSAGENS: Record<string, string> = {
 export async function buscarLojasVerComo(
   token: string,
   q: string,
-  opcoes: { baseUrl?: string; fetchImpl?: typeof fetch } = {},
+  opcoes: { usuario?: User | null; baseUrl?: string; fetchImpl?: typeof fetch } = {},
 ): Promise<ResultadoLojas> {
-  const base = (opcoes.baseUrl ?? PORTAL_API_URL).replace(/\/$/, "");
+  // J1534: mesma fonte única de URL do portal (a equipe nunca é lojista de teste → produção).
+  const base = (opcoes.baseUrl ?? portalApiUrl(opcoes.usuario))?.replace(/\/$/, "") ?? null;
+  if (!base)
+    throw new VerComoErro(
+      503,
+      null,
+      "VER COMO A LOJA indisponível neste momento. Tente mais tarde.",
+    );
   const f = opcoes.fetchImpl ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
   const qs = q.trim() ? `?${new URLSearchParams({ q: q.trim().slice(0, 80) }).toString()}` : "";
   let resp: Response;

@@ -7,7 +7,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
-import { isLojistaUser } from "@/lib/portal";
+import { isLojistaTeste, isLojistaUser } from "@/lib/portal";
 import { MarcaPortal, RodapeMarca } from "@/components/portal/Marca";
 import {
   criarPortalApi,
@@ -158,9 +158,14 @@ export function PortalCasca({ aba, children }: { aba: Aba; children: ReactNode }
   const equipe = isEquipeMowigUser(session?.user);
   const verComo: LojaVerComo | null = !lojista && equipe ? lerLojaVerComo() : null;
   const numeroVerComo = verComo?.numero ?? null;
+  // J1534 (PORTAL-TESTE-1): o usuário logado decide o destino (lojista de teste → Cerne TESTE; os demais → produção).
+  const usuario = session?.user ?? null;
+  const teste = isLojistaTeste(usuario);
+  const usuarioId = usuario?.id ?? null;
   const api = useMemo(
-    () => criarPortalApi(tokenAtual, { verComoLoja: numeroVerComo }),
-    [numeroVerComo],
+    () => criarPortalApi(tokenAtual, { usuario, verComoLoja: numeroVerComo }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- recria só quando muda a pessoa, o ambiente ou a loja do ver-como
+    [usuarioId, teste, numeroVerComo],
   );
 
   useEffect(() => {
@@ -175,7 +180,7 @@ export function PortalCasca({ aba, children }: { aba: Aba; children: ReactNode }
 
   return (
     <PortalApiProvider api={api}>
-      <CascaAutenticada aba={aba} sair={signOut} verComo={verComo}>
+      <CascaAutenticada aba={aba} sair={signOut} verComo={verComo} teste={teste}>
         {children}
       </CascaAutenticada>
     </PortalApiProvider>
@@ -209,22 +214,34 @@ export function FaixaVerComo({ loja }: { loja: string }) {
   );
 }
 
+/** J1534 (PORTAL-TESTE-1): faixa fixa para o lojista de teste — tudo aqui vai para o Cerne TESTE, nada para a produção. */
+export function FaixaAmbienteTeste() {
+  return (
+    <div className="portal-faixa-teste" role="status" data-testid="faixa-ambiente-teste">
+      <strong>AMBIENTE DE TESTE</strong>
+      <span>Dados fictícios · nada aqui vale para a produção</span>
+    </div>
+  );
+}
+
 function CascaAutenticada({
   aba,
   sair,
   verComo = null,
+  teste = false,
   children,
 }: {
   aba: Aba;
   sair: () => Promise<void>;
   verComo?: LojaVerComo | null;
+  teste?: boolean;
   children: ReactNode;
 }) {
   const api = usePortalApi();
   const navigate = useNavigate();
   const consulta = useQuery({
     // a loja do ver-como entra na chave: trocar de loja nunca reaproveita o /me de outra
-    queryKey: ["portal", "me", verComo?.numero ?? "propria"],
+    queryKey: ["portal", "me", teste ? "teste" : "producao", verComo?.numero ?? "propria"],
     queryFn: () => api.me(),
     retry: false,
     staleTime: 60_000,
@@ -242,7 +259,10 @@ function CascaAutenticada({
   const foraDoEscopo = !!me && soCobranca(me) && aba !== "cobrancas" && aba !== "usuario";
 
   return (
-    <div className={`portal-autenticada${verComo ? " portal-modo-ver-como" : ""}`}>
+    <div
+      className={`portal-autenticada${verComo ? " portal-modo-ver-como" : ""}${teste ? " portal-modo-teste" : ""}`}
+    >
+      {teste && <FaixaAmbienteTeste />}
       {verComo && <FaixaVerComo loja={me ? nomeDaLoja(me) : verComo.nome} />}
       <header className="portal-cabecalho">
         <div className="portal-topo">

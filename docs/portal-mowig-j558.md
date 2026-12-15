@@ -12,9 +12,11 @@ POST, `Authorization: Bearer <token>` (comparação em tempo constante), `verify
 - convidar: cria o usuário já com `app_metadata.tipo='lojista'` e envia o convite; e-mail já existente devolve o mesmo `sub` (idempotente). E-mail de colaborador → 409 (nunca vira lojista).
 - reenviar: convite (se nunca ativou) ou e-mail de redefinição de senha; desativado → 409.
 - desativar: banimento (~100 anos) + remove `auth.sessions` (o access token já emitido vale até expirar; o ERP corta pelo vínculo). reativar: remove o banimento.
+- **J1534 (PORTAL-TESTE-1):** campo opcional `ambiente: "teste"` (mandado só pelo Cerne TESTE). Com ele: o lojista criado nasce com `app_metadata = { tipo: 'lojista', ambiente: 'teste' }` e qualquer ação sobre lojista **sem** a marca = 409 (um lojista real nunca é convertido nem tocado). Outro valor = 400. Sem o campo, nada muda. A resposta repete `ambiente` quando veio no pedido.
 - Redirect dos e-mails: `https://hubm.mowig.ind.br/auth/callback` (já na lista do Auth), que encaminha o lojista para `/portal/definir-senha`. Sobrescrevível pelo segredo `PORTAL_REDIRECT_URL`.
 
 ## Telas (`/portal/*`)
+**J1534:** a URL da API vem de uma função única, `portalApiUrl(user)` (`src/lib/portal.ts`): lojista com `app_metadata.ambiente = "teste"` → `VITE_PORTAL_API_URL_TESTE` (sem valor = "em preparação", nunca a produção) e faixa fixa AMBIENTE DE TESTE; os demais → produção.
 `entrar`, `definir-senha` (convite e recuperação), `esqueci`, casca `/portal` (saudação via `GET /v1/portal/me`; 503/erro de rede = "Portal em preparação"; 403 = acesso ainda não liberado). `LojistaGate` (em `__root`) recusa qualquer rota fora de `/portal/*` e `/auth/callback` para lojista. Visual: tokens do ERP escopados em `.portal-mowig`. Fonte IBM Plex Sans com fallback do sistema (CSP não libera fontes externas).
 
 ## RLS

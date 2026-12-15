@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { PORTAL_API_URL } from "@/lib/portal";
+import { PORTAL_API_ORIGEM_TESTE, PORTAL_API_URL_PRODUCAO } from "@/lib/portal";
 
 const vercel = JSON.parse(readFileSync(resolve(__dirname, "../../../vercel.json"), "utf-8")) as {
   headers: { headers: { key: string; value: string }[] }[];
@@ -20,8 +20,14 @@ const diretiva = (nome: string) =>
 
 describe("CSP do vercel.json", () => {
   it("connect-src inclui o host da API do portal (origem exata, https)", () => {
-    const origem = new URL(PORTAL_API_URL).origin;
+    const origem = new URL(PORTAL_API_URL_PRODUCAO).origin;
     expect(origem.startsWith("https://")).toBe(true);
+    expect(diretiva("connect-src")).toContain(origem);
+  });
+
+  it("J1534: connect-src inclui a origem do Cerne TESTE (lojista de teste), exata e https", () => {
+    const origem = new URL(PORTAL_API_ORIGEM_TESTE).origin;
+    expect(origem).toBe("https://mowig-api-teste-596192369800.southamerica-east1.run.app");
     expect(diretiva("connect-src")).toContain(origem);
   });
 

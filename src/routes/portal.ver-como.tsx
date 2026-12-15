@@ -21,7 +21,7 @@ function VerComoRota() {
     const { data } = await supabase.auth.getSession();
     const token = data.session?.access_token;
     if (!token) throw new VerComoErro(401, null, "Sessão expirada. Entre novamente.");
-    return buscarLojasVerComo(token, q);
+    return buscarLojasVerComo(token, q, { usuario: data.session?.user });
   }, []);
 
   if (loading) return null;
