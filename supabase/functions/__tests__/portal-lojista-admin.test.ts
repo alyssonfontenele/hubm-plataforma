@@ -336,3 +336,85 @@ describe("saída das respostas", () => {
     vi.restoreAllMocks();
   });
 });
+
+// J1534 (PORTAL-TESTE-1): campo `ambiente: "teste"` mandado pelo Cerne TESTE. Usuários sintéticos; nenhum usuário real.
+describe("ambiente de teste (J1534 · PORTAL-TESTE-1)", () => {
+  const SUB_REAL = "33333333-3333-4333-8333-333333333333";
+  const SUB_TESTE = "44444444-4444-4444-8444-444444444444";
+  const real = () => usuario({ id: SUB_REAL, email: "real@exemplo.test" });
+  const teste = () =>
+    usuario({ id: SUB_TESTE, email: "teste@exemplo.test", raw_app_meta_data: { tipo: "lojista", ambiente: "teste" } });
+
+  it("convidar com ambiente=teste cria o lojista JÁ com app_metadata.ambiente=teste", async () => {
+    const r = await tratar(req({ acao: "convidar", email: "novo@exemplo.test", ambiente: "teste" }), deps);
+    expect(r.status).toBe(200);
+    const corpo = await json(r);
+    expect(corpo.ambiente).toBe("teste");
+    expect(mundo.chamadas[0]).toBe('createUser:novo@exemplo.test:{"tipo":"lojista","ambiente":"teste"}');
+    expect(mundo.usuarios[0].raw_app_meta_data).toEqual({ tipo: "lojista", ambiente: "teste" });
+  });
+
+  it("sem o campo, nada muda: criado só com tipo=lojista e a resposta não fala de ambiente", async () => {
+    const r = await tratar(req({ acao: "convidar", email: "novo@exemplo.test" }), deps);
+    expect(r.status).toBe(200);
+    expect((await json(r)).ambiente).toBeUndefined();
+    expect(mundo.chamadas[0]).toBe('createUser:novo@exemplo.test:{"tipo":"lojista"}');
+    const nulo = await tratar(req({ acao: "convidar", email: "outro@exemplo.test", ambiente: null }), deps);
+    expect(nulo.status).toBe(200);
+  });
+
+  it("valor de ambiente diferente de 'teste' = 400, antes de tocar no Auth", async () => {
+    for (const v of ["producao", "TESTE", "", 1, true, { a: 1 }]) {
+      const r = await tratar(req({ acao: "convidar", email: "novo@exemplo.test", ambiente: v }), deps);
+      expect(r.status).toBe(400);
+    }
+    expect(mundo.chamadas).toEqual([]);
+    expect(mundo.usuarios).toEqual([]);
+  });
+
+  it("convidar teste com o e-mail de um lojista REAL = 409; a marca nunca é gravada nele", async () => {
+    mundo.usuarios.push(real());
+    const r = await tratar(req({ acao: "convidar", email: "real@exemplo.test", ambiente: "teste" }), deps);
+    expect(r.status).toBe(409);
+    expect(mundo.chamadas).toEqual([]);
+    expect(mundo.usuarios[0].raw_app_meta_data).toEqual({ tipo: "lojista" });
+  });
+
+  it("convidar teste de um lojista de teste que já existe é idempotente (mesmo sub)", async () => {
+    mundo.usuarios.push(teste());
+    const r = await tratar(req({ acao: "convidar", email: "teste@exemplo.test", ambiente: "teste" }), deps);
+    expect(r.status).toBe(200);
+    expect(await json(r)).toMatchObject({ sub: SUB_TESTE, jaExistia: true, ambiente: "teste" });
+    expect(mundo.chamadas).toEqual([]);
+  });
+
+  it("desativar/reativar/reenviar/redefinir_senha com ambiente=teste sobre lojista REAL = 409 e nada gravado", async () => {
+    mundo.usuarios.push(real());
+    for (const acao of ["desativar", "reativar", "redefinir_senha"]) {
+      const r = await tratar(req({ acao, sub: SUB_REAL, ambiente: "teste" }), deps);
+      expect(r.status).toBe(409);
+    }
+    const r = await tratar(req({ acao: "reenviar", email: "real@exemplo.test", ambiente: "teste" }), deps);
+    expect(r.status).toBe(409);
+    expect(mundo.chamadas).toEqual([]);
+    expect(mundo.sessoesApagadas).toEqual([]);
+    expect(mundo.usuarios[0].banned_until).toBeNull();
+  });
+
+  it("ações com ambiente=teste valem sobre o lojista de teste", async () => {
+    mundo.usuarios.push(teste());
+    const r = await tratar(req({ acao: "desativar", sub: SUB_TESTE, ambiente: "teste" }), deps);
+    expect(r.status).toBe(200);
+    expect(await json(r)).toMatchObject({ situacao: "DESATIVADO", ambiente: "teste" });
+    expect(mundo.sessoesApagadas).toEqual([SUB_TESTE]);
+  });
+
+  it("pedido de teste com e-mail de colaborador segue recusado como antes (não vira lojista)", async () => {
+    mundo.usuarios.push(
+      usuario({ id: SUB_COLAB, email: "colab@exemplo.test", raw_app_meta_data: { provider: "google" } }),
+    );
+    const r = await tratar(req({ acao: "convidar", email: "colab@exemplo.test", ambiente: "teste" }), deps);
+    expect(r.status).toBe(409);
+    expect(mundo.chamadas).toEqual([]);
+  });
+});

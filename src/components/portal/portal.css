@@ -1312,6 +1312,26 @@
   font-size: 13px;
   letter-spacing: 0.12em;
 }
+/* J1534 (PORTAL-TESTE-1): lojista de teste — faixa fixa, cor de alerta, impossível confundir com a produção. */
+.portal-faixa-teste {
+  position: sticky;
+  top: 0;
+  z-index: 21;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 16px;
+  min-height: 44px;
+  padding: 8px 24px;
+  background: var(--critico-fundo);
+  color: var(--critico-texto);
+  border-bottom: 2px solid var(--critico);
+  font-size: 13px;
+}
+.portal-faixa-teste strong {
+  letter-spacing: 0.12em;
+}
 .portal-faixa-ver-como-acoes {
   display: flex;
   gap: 16px;

@@ -2,7 +2,8 @@
 // Regras: o front NUNCA manda valor (só quais pedidos e quanto crédito); dinheiro das cobranças vem em CENTAVOS inteiros;
 // o quadro e o detalhe trazem dinheiro como texto "1234.50" (reais). POST sempre com Idempotency-Key.
 
-import { PORTAL_API_URL } from "@/lib/portal";
+import { portalApiUrl } from "@/lib/portal";
+import type { User } from "@supabase/supabase-js";
 import {
   camposV2,
   criarEnviosApiV2,
@@ -466,6 +467,8 @@ export class PortalApiErro extends Error {
 
 /** Textos humanos por código de erro da API; sem código conhecido cai no texto da API (já humano) ou no genérico. */
 const MENSAGENS: Record<string, string> = {
+  // J1534 (PORTAL-TESTE-1): lojista de teste sem a URL do Cerne TESTE configurada — nada é chamado.
+  PORTAL_TESTE_EM_PREPARACAO: "Portal de teste em preparação. Volte em breve.",
   // J1430: usuários da loja e ver como a loja (PROPRIO_USUARIO e USUARIO_BLOQUEADO usam a mensagem do servidor, que diz a ação)
   EMAIL_EM_USO: "Este e-mail já tem acesso ao portal.",
   JA_BLOQUEADO: "Este usuário já está bloqueado.",
@@ -596,9 +599,18 @@ export function novaChaveIdempotencia(): string {
 
 export function criarPortalApi(
   obterToken: ObterToken,
-  opcoes: { baseUrl?: string; fetchImpl?: typeof fetch; verComoLoja?: number | null } = {},
+  opcoes: {
+    /** J1534: quem está logado decide o destino (lojista de teste → Cerne TESTE), por `portalApiUrl`. */
+    usuario?: User | null;
+    baseUrl?: string;
+    fetchImpl?: typeof fetch;
+    verComoLoja?: number | null;
+  } = {},
 ): PortalApi {
-  const base = (opcoes.baseUrl ?? PORTAL_API_URL).replace(/\/$/, "");
+  // `null` = lojista de teste sem URL do Cerne TESTE: portal em preparação, nenhuma chamada sai (nunca cai na produção).
+  const base = (opcoes.baseUrl ?? portalApiUrl(opcoes.usuario))?.replace(/\/$/, "") ?? null;
+  const emPreparacao = () =>
+    new PortalApiErro(503, "PORTAL_TESTE_EM_PREPARACAO", "Portal de teste em preparação.");
   const f = opcoes.fetchImpl ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
   // J1430 (POR-ALC-1): equipe vendo como a loja — o servidor confere a loja contra a matriz a cada chamada (e recusa escrita).
   const verComo: Record<string, string> = opcoes.verComoLoja
@@ -609,6 +621,7 @@ export function criarPortalApi(
     caminho: string,
     init: { metodo?: "GET" | "POST" | "PUT"; corpo?: unknown; chave?: string } = {},
   ): Promise<T> {
+    if (!base) throw emPreparacao();
     const token = await obterToken();
     if (!token) throw new PortalApiErro(401, null, "Sessão expirada. Entre novamente.");
     const headers: Record<string, string> = { Authorization: `Bearer ${token}`, ...verComo };
@@ -663,6 +676,7 @@ export function criarPortalApi(
     cancelarColeta: (id, motivo, chave) =>
       post(`/coletas/${id}/cancelar`, motivo ? { motivo } : {}, chave),
     baixarDocumento: async (coletaId, docId) => {
+      if (!base) throw emPreparacao();
       const token = await obterToken();
       if (!token) throw new PortalApiErro(401, null, "Sessão expirada. Entre novamente.");
       let resp: Response;

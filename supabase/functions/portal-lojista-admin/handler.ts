@@ -5,6 +5,10 @@
 // Só 5 ações: convidar, reenviar, desativar, reativar e (J1430) redefinir_senha. Não lê nem lista usuários; só age sobre usuários com app_metadata.tipo = 'lojista'
 // (um e-mail/sub de colaborador é recusado, nunca convertido).
 //
+// J1534 (PORTAL-TESTE-1): campo opcional `ambiente: "teste"`, mandado só pelo Cerne TESTE. Com ele, o lojista CRIADO nasce com
+// app_metadata.ambiente = "teste" (na criação, sem instante sem a marca) e todas as ações só valem sobre lojistas de teste:
+// um lojista real nunca é convertido nem tocado por um pedido de teste (409). Sem o campo, nada muda. Só o servidor grava a marca.
+//
 // J661: a lógica saiu do index.ts para cá, com as dependências (Auth Admin, SQL, ambiente) injetadas — assim o vitest exercita
 // o handler de verdade, sem Deno nem rede. O comportamento é o mesmo da J558. Nenhum import de URL aqui.
 
@@ -14,6 +18,8 @@ export const REDIRECT_PADRAO = 'https://hubm.mowig.ind.br/auth/callback'
 
 export type Acao = 'convidar' | 'reenviar' | 'desativar' | 'reativar' | 'redefinir_senha'
 export type Situacao = 'CONVITE_ENVIADO' | 'ATIVO' | 'DESATIVADO'
+
+export type Ambiente = 'teste'
 
 export interface UsuarioAuth {
   id: string
@@ -118,6 +124,11 @@ export async function tratar(req: Request, deps: Dependencias): Promise<Response
   const nome = typeof corpo.nome === 'string' ? corpo.nome.trim().slice(0, 120) : ''
   if (email && !EMAIL_RE.test(email)) return resposta(400, { ok: false, erro: 'e-mail inválido' })
   if (sub && !UUID_RE.test(sub)) return resposta(400, { ok: false, erro: 'sub inválido' })
+  // J1534: ausente (ou null) = comportamento de sempre; qualquer valor diferente de "teste" é recusado antes de tocar no Auth.
+  if (corpo.ambiente !== undefined && corpo.ambiente !== null && corpo.ambiente !== 'teste') {
+    return resposta(400, { ok: false, erro: 'ambiente inválido' })
+  }
+  const ambiente: Ambiente | null = corpo.ambiente === 'teste' ? 'teste' : null
 
   const { admin, sql } = deps.abrir()
   const redirectTo = deps.env('PORTAL_REDIRECT_URL') || REDIRECT_PADRAO
@@ -129,8 +140,14 @@ export async function tratar(req: Request, deps: Dependencias): Promise<Response
     return linhas[0] ?? null
   }
   const ehLojista = (u: UsuarioAuth) => u.raw_app_meta_data?.tipo === 'lojista'
+  const ehTeste = (u: UsuarioAuth) => u.raw_app_meta_data?.ambiente === 'teste'
+  /** Pedido de teste sobre um lojista real (sem a marca): recusado, nada gravado. */
+  const recusaTeste = (u: UsuarioAuth): Response | null =>
+    ambiente === 'teste' && !ehTeste(u)
+      ? resposta(409, { ok: false, erro: 'o usuário não é lojista de teste; um pedido de teste não altera lojista real' })
+      : null
   const saida = (u: { id: string; email: string | null }, situacao: Situacao, extra: Record<string, unknown> = {}) =>
-    resposta(200, { ok: true, sub: u.id, email: u.email, situacao, ...extra })
+    resposta(200, { ok: true, sub: u.id, email: u.email, situacao, ...(ambiente ? { ambiente } : {}), ...extra })
 
   try {
     if (acao === 'convidar' || acao === 'reenviar') {
@@ -142,12 +159,16 @@ export async function tratar(req: Request, deps: Dependencias): Promise<Response
         return resposta(409, { ok: false, erro: 'e-mail pertence a um usuário que não é lojista' })
       }
 
+      const recusa = u ? recusaTeste(u) : null
+      if (recusa) return recusa
+
       if (acao === 'convidar') {
         if (!email) return resposta(400, { ok: false, erro: 'informe email' })
         if (u) return saida(u, situacaoDe(u), { jaExistia: true }) // idempotente: mesmo sub, sem novo e-mail
         const criado = await admin.createUser({
           email,
-          app_metadata: { tipo: 'lojista' }, // gravado na criação: não há instante sem o marcador
+          // gravado na criação: não há instante sem o marcador (nem sem a marca de teste, quando pedida)
+          app_metadata: ambiente === 'teste' ? { tipo: 'lojista', ambiente: 'teste' } : { tipo: 'lojista' },
           user_metadata: nome ? { nome } : {},
         })
         if (criado.error || !criado.data?.user) {
@@ -177,6 +198,8 @@ export async function tratar(req: Request, deps: Dependencias): Promise<Response
     const u = await buscar()
     if (!u) return resposta(404, { ok: false, erro: 'usuário não encontrado' })
     if (!ehLojista(u)) return resposta(409, { ok: false, erro: 'o usuário não é lojista' })
+    const recusa = recusaTeste(u)
+    if (recusa) return recusa
 
     if (acao === 'redefinir_senha') {
       // J1430 (POR-SEG-2): o gestor da loja (pelo ERP) pede a troca de senha de um usuário da loja = e-mail de redefinição do Supabase.
