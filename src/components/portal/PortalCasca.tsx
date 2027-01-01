@@ -2,7 +2,7 @@
 // O menu e os botões seguem `capacidades` de GET /v1/portal/me: botão sem permissão não aparece.
 // J1430 (POR-ALC-1): a equipe da Mowig (login Google) entra aqui VENDO COMO A LOJA escolhida em /portal/ver-como: faixa fixa no topo,
 // só leitura (botões de ação escondidos; a API recusa escrita com 403) e o recorte da matriz do Cerne decidido no servidor.
-import { createContext, useContext, useEffect, useMemo, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, type ReactNode } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -222,6 +222,12 @@ function CascaAutenticada({
 }) {
   const api = usePortalApi();
   const navigate = useNavigate();
+  const qc = useQueryClient();
+  // J2049: quem sai leva o que leu; a próxima loja a entrar nesta aba começa do zero
+  const sairELimpar = useCallback(async () => {
+    await sair();
+    qc.removeQueries({ queryKey: ["portal"] });
+  }, [sair, qc]);
   const consulta = useQuery({
     // a loja do ver-como entra na chave: trocar de loja nunca reaproveita o /me de outra
     queryKey: ["portal", "me", verComo?.numero ?? "propria"],
@@ -233,8 +239,8 @@ function CascaAutenticada({
   const erro = consulta.error;
   const expirou = erro instanceof PortalApiErro && erro.status === 401;
   useEffect(() => {
-    if (expirou) void sair().then(() => navigate({ to: "/portal/entrar", replace: true }));
-  }, [expirou, sair, navigate]);
+    if (expirou) void sairELimpar().then(() => navigate({ to: "/portal/entrar", replace: true }));
+  }, [expirou, sairELimpar, navigate]);
 
   const meApi = consulta.data;
   const me = meApi ? meParaTela(meApi) : undefined;
@@ -253,7 +259,7 @@ function CascaAutenticada({
               type="button"
               className="portal-botao portal-botao-topo"
               onClick={() =>
-                void sair().then(() => navigate({ to: "/portal/entrar", replace: true }))
+                void sairELimpar().then(() => navigate({ to: "/portal/entrar", replace: true }))
               }
             >
               Sair

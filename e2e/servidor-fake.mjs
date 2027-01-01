@@ -83,6 +83,25 @@ const PEDIDOS = [
   { numero: 5115, oc: "OC-A115", col: "AGUARDANDO_COLETA", total: 2750.0, entrega: "2026-11-08" },
   { numero: 5116, oc: "OC-A116", col: "AGUARDANDO_COLETA", total: 640.0, entrega: "2026-11-08" },
 ];
+// J2049: pedidos devolvidos para a loja corrigir (contrato mowig-api docs/portal/CONTRATO-DEVOLUCAO-LOJA.md) e uma SEGUNDA loja.
+// `loja` ausente = 9001. Ficam fora do quadro, como na API; `/__test/api?modo=` simula a API antiga, fora do ar ou com a lista.
+const LOJAS = {
+  9001: { numero: 9001, razaoSocial: "Loja Teste Comércio Ltda", nomeFantasia: "Loja Teste", cnpj: "00.000.000/0001-00" },
+  9002: { numero: 9002, razaoSocial: "Segunda Loja Exemplo Ltda", nomeFantasia: "Segunda Loja", cnpj: "00.000.000/0002-00" },
+};
+const DEVOLVIDO_BASE = { situacao: "DEVOLVIDO", motivo_texto: "O projeto precisa de correção.", devolvido_em: "2027-01-01T13:05:00.000Z", pago: 0, credito_gerado: 0, credito_da_loja: null, virou_credito: false, pedido_novo: null, envio_id: null, pode_corrigir: true };
+const PEDIDOS_J2049 = [
+  { loja: 9001, numero: 5201, oc: "OC-B201", col: "AGUARDANDO_CONFIRMACAO_COMERCIAL", total: 3890.0, entrega: "2027-02-10",
+    dev: { ...DEVOLVIDO_BASE, motivo: "Medida ou projeto com erro", texto: "A largura do nicho da geladeira está com 620 mm no projeto e 680 mm na planta. Confirme a medida e envie o projeto corrigido." } },
+  { loja: 9001, numero: 5202, oc: "OC-B202", col: "AGUARDANDO_LIBERACAO_FINANCEIRA", total: 7473.54, entrega: "2027-02-12",
+    dev: { ...DEVOLVIDO_BASE, motivo: "Falta informação", texto: "O projeto não diz a cor do puxador. Informe a cor e envie o projeto de novo.", pago: 7473.54, credito_gerado: 7473.54, credito_da_loja: 8623.54, virou_credito: true } },
+  { loja: 9001, numero: 5203, oc: "OC-B203", col: "AGUARDANDO_CONFIRMACAO_COMERCIAL", total: 2100.0, entrega: "2027-02-15",
+    dev: { ...DEVOLVIDO_BASE, situacao: "DESFEITA", motivo: "Falta informação", texto: "Informe a cor.", pode_corrigir: false } },
+  { loja: 9001, numero: 5204, oc: "OC-B204", col: "AGUARDANDO_CONFIRMACAO_COMERCIAL", total: 4020.0, entrega: "2027-02-20" },
+  { loja: 9002, numero: 6201, oc: "OC-C201", col: "AGUARDANDO_CONFIRMACAO_COMERCIAL", total: 1500.0, entrega: "2027-02-10",
+    dev: { ...DEVOLVIDO_BASE, motivo: "Falta informação", texto: "Texto só da segunda loja." } },
+];
+const pedidoDaLoja = (loja, n) => [...PEDIDOS, ...PEDIDOS_J2049].find((p) => p.numero === n && (p.loja ?? 9001) === loja);
 const ROTULOS = {
   AGUARDANDO_CONFIRMACAO_COMERCIAL: "AGUARDANDO CONFIRMAÇÃO COMERCIAL",
   AGUARDANDO_LIBERACAO_FINANCEIRA: "AGUARDANDO LIBERAÇÃO FINANCEIRA",
@@ -106,6 +125,9 @@ const USUARIOS = {
   "gestor@loja-teste.example": { sub: "00000000-0000-4000-8000-000000000001", papel: "GESTOR" },
   "consulta@loja-teste.example": { sub: "00000000-0000-4000-8000-000000000002", papel: "CONSULTA" },
   "implantador@loja-teste.example": { sub: "00000000-0000-4000-8000-000000000003", papel: "IMPLANTADOR" },
+  // J2049: gestora com envio liberado (na API real o GESTOR tem `implantar`) e a segunda loja
+  "dona@loja-teste.example": { sub: "00000000-0000-4000-8000-000000000005", papel: "GESTOR", cap: { ...CAP.GESTOR, implantar: true } },
+  "dona@segunda-loja.example": { sub: "00000000-0000-4000-8000-000000000006", papel: "GESTOR", cap: { ...CAP.GESTOR, implantar: true }, loja: 9002 },
   "financeiro@loja-teste.example": { sub: "00000000-0000-4000-8000-000000000004", papel: "FINANCEIRO" },
 };
 
@@ -202,6 +224,8 @@ function novoEnvio(id, extra) {
 }
 function enviosIniciais() {
   return [
+    // J2049: o envio que virou o pedido 5204 substitui um pedido devolvido antes
+    novoEnvio(50, { nome_arquivo: "CLOSET EXEMPLO", situacao: "CONFIRMADO", editavel: false, confirmado_em: "2026-12-08T15:00:00.000Z", pedido: 5204, substitui_pedido: 5190 }),
     novoEnvio(52, { nome_arquivo: "COZINHA EXEMPLO", ordem_compra: "OC 1201", tem_coringa: true }),
     novoEnvio(51, {
       nome_arquivo: "DORMITORIO EXEMPLO", ordem_compra: "OC 1188", situacao: "CONFIRMADO", editavel: false,
@@ -221,6 +245,8 @@ function zerar() {
   estado.coletas = coletasIniciais();
   estado.envios = enviosIniciais();
   estado.seqEnvio = 60;
+  estado.api = "j2046";
+  estado.correcoes = {};
 }
 zerar();
 
@@ -333,29 +359,30 @@ const cobrancaVigente = (id) => estado.cobrancas.filter((c) => c.id === id).at(-
 async function portal(req, res, caminho, url) {
   const email = emailDoToken(req);
   if (!email) return erro(res, 401, null, "não autenticado");
-  const { papel } = USUARIOS[email];
-  const cap = CAP[papel];
+  const { papel, loja = 9001 } = USUARIOS[email];
+  const cap = USUARIOS[email].cap ?? CAP[papel];
   const m = (re) => re.exec(caminho);
 
   if (req.method === "GET" && caminho === "/me") {
     return enviar(res, 200, {
       ok: true, usuario: { email, papel }, capacidades: cap,
-      cliente: { numero: 9001, razaoSocial: "Loja Teste Comércio Ltda", nomeFantasia: "Loja Teste", cnpj: "00.000.000/0001-00" },
+      cliente: LOJAS[loja],
     });
   }
   if (req.method === "GET" && caminho === "/pedidos") {
     const colunas = Object.keys(ROTULOS).map((id) => ({
       id, rotulo: ROTULOS[id], semFonte: SEM_FONTE.has(id), aviso: SEM_FONTE.has(id) ? "Ainda sem informação." : null,
-      pedidos: PEDIDOS.filter((p) => colunaDe(p) === id).map((p) => ({
+      pedidos: (loja === 9001 ? PEDIDOS : []).filter((p) => colunaDe(p) === id).map((p) => ({
         numero: p.numero, oc: p.oc, emitidoEm: "2026-10-15", entregaPrevista: p.entrega,
         marca: coletaAtivaDoPedido(p.numero)?.situacao === "SOLICITADA" ? "COLETA SOLICITADA" : (p.marca ?? null),
         ...(cap.verValores ? { valorTotal: p.total.toFixed(2), saldoAPagar: p.marca ? "2560.00" : null } : {}),
       })),
     }));
-    return enviar(res, 200, { ok: true, colunas, foraDoQuadro: 3 });
+    const devolvidos = PEDIDOS_J2049.filter((p) => p.loja === loja && p.dev?.situacao === "DEVOLVIDO").map((p) => ({ numero: p.numero, oc: p.oc }));
+    return enviar(res, 200, { ok: true, colunas, foraDoQuadro: 3, ...(estado.api === "lista" ? { devolvidos } : {}) });
   }
   if (req.method === "GET" && (m(/^\/pedidos\/(\d+)$/))) {
-    const p = PEDIDOS.find((x) => x.numero === Number(m(/^\/pedidos\/(\d+)$/)[1]));
+    const p = pedidoDaLoja(loja, Number(m(/^\/pedidos\/(\d+)$/)[1]));
     if (!p) return erro(res, 404, "NAO_ENCONTRADA", "não encontrado");
     return enviar(res, 200, {
       ok: true,
@@ -376,13 +403,36 @@ async function portal(req, res, caminho, url) {
 
   // --- envios v2 (J1364). Escrita só com `implantar` (no dublê, IMPLANTADOR).
   let re;
-  const envioPor = (id) => estado.envios.find((e) => e.id === id);
+  const enviosDaLoja = () => estado.envios.filter((e) => (e.loja ?? 9001) === loja);
+  const envioPor = (id) => enviosDaLoja().find((e) => e.id === id);
+
+  // --- J2049: pedido devolvido. De outra loja, inexistente ou não devolvido = o mesmo 404.
+  if (req.method === "GET" && (re = m(/^\/pedidos\/(\d+)\/devolucao$/))) {
+    if (estado.api === "fora") return erro(res, 503, null, "pedidos indisponíveis neste ambiente");
+    const dev = estado.api === "antiga" ? null : pedidoDaLoja(loja, Number(re[1]))?.dev;
+    if (!dev) return erro(res, 404, null, "pedido não encontrado");
+    const semValor = { pago: null, credito_gerado: null, credito_da_loja: null };
+    return enviar(res, 200, { ok: true, devolucao: { ...dev, ...(cap.verValores ? {} : semValor) } });
+  }
+  if (req.method === "POST" && (re = m(/^\/pedidos\/(\d+)\/corrigir$/))) {
+    if (!cap.implantar) return erro(res, 403, "ENVIO_NAO_LIBERADO", "Seu papel no portal não envia arquivos.");
+    const numero = Number(re[1]);
+    const p = pedidoDaLoja(loja, numero);
+    if (!p?.dev?.pode_corrigir) return erro(res, 404, "PEDIDO_INEXISTENTE", "pedido não encontrado");
+    if (!estado.correcoes[numero]) {
+      const id = ++estado.seqEnvio;
+      estado.correcoes[numero] = id;
+      estado.envios.unshift(novoEnvio(id, { loja, nome_arquivo: `Pedido ${numero} corrigido`, ordem_compra: p.oc, tipo: null, substitui_pedido: numero }));
+    }
+    await new Promise((r) => setTimeout(r, 150)); // dá tempo do segundo clique
+    return enviar(res, 201, { ok: true, envio: envioPor(estado.correcoes[numero]) });
+  }
   if (req.method === "GET" && caminho === "/envios/situacao")
     return enviar(res, 200, { ok: true, liberado: cap.implantar === true, motivo: cap.implantar ? null : "PAPEL" });
   if (req.method === "GET" && caminho === "/envios/coringa/padroes")
     return enviar(res, 200, { ok: true, disponivel: true, coringas: PADROES_FAKE });
   if (req.method === "GET" && caminho === "/envios")
-    return enviar(res, 200, { ok: true, envios: estado.envios.map(({ trilha, ...e }) => e), proximoCursor: null });
+    return enviar(res, 200, { ok: true, envios: enviosDaLoja().map(({ trilha, ...e }) => e), proximoCursor: null });
   if (req.method === "GET" && (re = m(/^\/envios\/(\d+)$/))) {
     const e = envioPor(Number(re[1]));
     return e ? enviar(res, 200, { ok: true, envio: e }) : erro(res, 404, null, "não encontrado");
@@ -622,6 +672,11 @@ createServer(async (req, res) => {
     if (slot) slot.ocupadas = slot.vagas;
     return enviar(res, 200, { ok: true });
   }
+  if (p === "/__test/api" && req.method === "POST") {
+    estado.api = url.searchParams.get("modo"); // j2046 (padrão) | antiga | fora | lista
+    return enviar(res, 200, { ok: true });
+  }
+  if (p === "/__test/correcoes") return enviar(res, 200, { envios: estado.envios.filter((e) => e.substitui_pedido && e.id > 60).length });
   if (p === "/__test/saude") return enviar(res, 200, { ok: true });
 
   // Supabase Auth (mínimo)
