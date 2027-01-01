@@ -1451,3 +1451,46 @@
     padding: 8px 16px;
   }
 }
+
+/* ---------- pedido devolvido (J2049) ---------- */
+.portal-devolucao {
+  max-width: 960px;
+  margin-bottom: 24px;
+}
+.portal-devolucao p {
+  margin: 0 0 16px;
+}
+.portal-substitui {
+  margin: 0 0 16px;
+}
+.portal-devolucao .portal-aviso strong {
+  font-size: 16px;
+  font-weight: 600;
+}
+.portal-devolucao .portal-aviso p,
+.portal-devolucao .portal-devolucao-texto {
+  margin: 0;
+}
+.portal-devolucao-texto {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.portal-botao.portal-devolucao-botao {
+  width: auto;
+  padding: 0 24px;
+}
+.portal-devolvidos {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 8px;
+  scroll-margin-top: 16px;
+}
+@media (max-width: 560px) {
+  .portal-botao.portal-devolucao-botao {
+    width: 100%;
+    padding: 0 12px;
+  }
+}

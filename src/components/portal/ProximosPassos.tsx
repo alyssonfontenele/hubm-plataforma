@@ -3,16 +3,18 @@
 // nenhuma regra nova: a coluna onde o pedido está e a marca do cartão vêm da API; os atalhos respeitam as mesmas capacidades do quadro.
 import { Link } from "@tanstack/react-router";
 import type { CapacidadesPortal, ColetaPortal, Quadro } from "@/lib/portal-api";
+import { devolvidosDoQuadro } from "@/lib/portal-devolucao";
 import { coletaPorPedido, podeGerirColeta } from "@/lib/portal-coletas";
 
 export type Pendencia =
+  | { tipo: "devolvido"; pedidos: number[] }
   | { tipo: "pagar"; pedidos: number[] }
   | { tipo: "coleta"; pedidos: number[] }
   | { tipo: "suspenso"; pedido: number };
 
 const plural = (n: number, um: string, varios: string) => (n === 1 ? um : varios);
 
-/** Pendências do parceiro a partir do quadro. Ordem: pagamento, coleta, pedidos suspensos. */
+/** Pendências do parceiro a partir do quadro. Ordem: devolvidos, pagamento, coleta, pedidos suspensos. */
 export function pendenciasDoQuadro(
   quadro: Quadro,
   cap: CapacidadesPortal,
@@ -20,6 +22,9 @@ export function pendenciasDoQuadro(
 ): Pendencia[] {
   const coluna = (id: string) => quadro.colunas.find((c) => c.id === id)?.pedidos ?? [];
   const lista: Pendencia[] = [];
+
+  const devolvidos = devolvidosDoQuadro(quadro).map((p) => p.numero);
+  if (devolvidos.length > 0) lista.push({ tipo: "devolvido", pedidos: devolvidos });
 
   if (cap.cobranca) {
     const aPagar = coluna("AGUARDANDO_LIBERACAO_FINANCEIRA").map((p) => p.numero);
@@ -43,6 +48,31 @@ export function pendenciasDoQuadro(
 }
 
 function Item({ pendencia }: { pendencia: Pendencia }) {
+  if (pendencia.tipo === "devolvido") {
+    const n = pendencia.pedidos.length;
+    return (
+      <li className="portal-passo" data-testid="passo-devolvido">
+        <span className="portal-passo-numero">{n}</span>
+        <div className="portal-passo-texto">
+          <strong>{plural(n, "Pedido devolvido", "Pedidos devolvidos")} para corrigir</strong>
+          <span className="portal-meta">{pendencia.pedidos.join(", ")}</span>
+        </div>
+        {n === 1 ? (
+          <Link
+            to="/portal/pedido/$numero"
+            params={{ numero: String(pendencia.pedidos[0]) }}
+            className="portal-link portal-passo-acao"
+          >
+            Abrir pedido
+          </Link>
+        ) : (
+          <a href="#devolvidos" className="portal-link portal-passo-acao">
+            Ver na lista
+          </a>
+        )}
+      </li>
+    );
+  }
   if (pendencia.tipo === "pagar") {
     const n = pendencia.pedidos.length;
     return (

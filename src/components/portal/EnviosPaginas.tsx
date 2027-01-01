@@ -446,6 +446,18 @@ function DetalheEnvio({ envio }: { envio: EnvioPortal }) {
         Registrado em {dataHoraBr(envio.criado_em)}
         {envio.confirmado_em ? ` · confirmado em ${dataHoraBr(envio.confirmado_em)}` : ""}
         {envio.pedido ? ` · pedido ${envio.pedido}` : " · pedido ainda não vinculado"}
+        {envio.substitui_pedido && (
+          <>
+            {" · substitui o "}
+            <Link
+              to="/portal/pedido/$numero"
+              params={{ numero: String(envio.substitui_pedido) }}
+              className="portal-link"
+            >
+              pedido {envio.substitui_pedido}
+            </Link>
+          </>
+        )}
       </p>
       <section className="portal-painel" aria-label="Código de envio">
         <CodigoEnvio codigo={envio.codigo_envio} />

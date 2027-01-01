@@ -2,6 +2,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { usePortalApi, usePortalMe } from "@/components/portal/PortalCasca";
+import {
+  FaixaDevolucao,
+  PedidosDevolvidos,
+  SubstituiPedido,
+  useDevolucao,
+} from "@/components/portal/Devolucao";
 import { QuadroPedidos } from "@/components/portal/Quadro";
 import { Aviso, Pilula } from "@/components/portal/ui";
 import { pendenciasDoQuadro, ProximosPassos } from "@/components/portal/ProximosPassos";
@@ -13,6 +19,7 @@ import {
   PortalApiErro,
   type DetalhePedido,
 } from "@/lib/portal-api";
+import { devolvidosDoQuadro } from "@/lib/portal-devolucao";
 
 export function PedidosPagina() {
   const api = usePortalApi();
@@ -39,6 +46,7 @@ export function PedidosPagina() {
         {q.isError && <Aviso tipo="erro">{mensagemDeErro(q.error)}</Aviso>}
         {q.data && (
           <>
+            <PedidosDevolvidos pedidos={devolvidosDoQuadro(q.data)} />
             <QuadroPedidos quadro={q.data} capacidades={me.capacidades} coletas={c.data ?? []} />
             {q.data.foraDoQuadro > 0 && (
               <p className="portal-meta portal-rodape-quadro">
@@ -90,6 +98,7 @@ export function PedidoPagina({ numero }: { numero: number }) {
     queryFn: () => api.pedido(numero),
     retry: false,
   });
+  const devolucao = useDevolucao(numero);
 
   if (q.isPending) return <p className="portal-meta">Carregando…</p>;
   if (q.isError) {
@@ -113,14 +122,23 @@ export function PedidoPagina({ numero }: { numero: number }) {
         </Link>
       </p>
       <h1 className="portal-titulo">Pedido</h1>
+      {devolucao && <FaixaDevolucao numero={numero} d={devolucao} />}
+      <SubstituiPedido pedido={d} />
       <section className="portal-painel" aria-labelledby="cab">
         <h2 id="cab">{d.cabecalho.numero}</h2>
         <dl className="portal-lista-info">
           <div className="portal-linha-info">
             <dt>Situação</dt>
             <dd>
-              <Pilula tom="neutro">{d.situacao.rotulo ?? "Fora do quadro"}</Pilula>{" "}
-              {d.situacao.marca && <Pilula tom="atencao">{d.situacao.marca}</Pilula>}
+              {devolucao?.situacao === "DEVOLVIDO" ? (
+                // a etapa de antes da devolução não vale mais: o pedido está parado com a loja
+                <Pilula tom="atencao">DEVOLVIDO</Pilula>
+              ) : (
+                <>
+                  <Pilula tom="neutro">{d.situacao.rotulo ?? "Fora do quadro"}</Pilula>{" "}
+                  {d.situacao.marca && <Pilula tom="atencao">{d.situacao.marca}</Pilula>}
+                </>
+              )}
             </dd>
           </div>
           <div className="portal-linha-info">

@@ -12,6 +12,7 @@ import {
   type PadroesCoringas,
   type TipoArquivo,
 } from "@/lib/portal-api-v2";
+import type { DevolucaoPedido } from "@/lib/portal-devolucao";
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Tipos do contrato
@@ -115,10 +116,18 @@ export interface ColunaDoQuadro {
   pedidos: CartaoPedido[];
 }
 
+/** J2049: pedido devolvido para a loja corrigir, na lista. */
+export interface PedidoDevolvido {
+  numero: number;
+  oc: string | null;
+}
+
 export interface Quadro {
   ok: true;
   colunas: ColunaDoQuadro[];
   foraDoQuadro: number;
+  /** J2049: a API da J2046 ainda NÃO manda (o devolvido só entra em `foraDoQuadro`). Ausente = a tela de sempre. */
+  devolvidos?: PedidoDevolvido[];
 }
 
 export interface ValorEPercentual {
@@ -145,6 +154,8 @@ export interface DetalhePedido {
   };
   entrega: { data: string | null; origem: "COMPROMETIDA" | "PREVISTA" | null };
   linhaDoTempo: { evento: string; quando: string }[];
+  /** J2049: a API da J2046 ainda NÃO manda. Ausente = a tela procura pelo envio (`substitui_pedido`). */
+  substituiPedido?: number | null;
   valores?: {
     bruto: string | null;
     desconto: ValorEPercentual;
@@ -428,6 +439,8 @@ export interface EnvioPortal extends CamposEnvioV2 {
   declaracao: LinhaDeclarada[];
   /** Número do pedido quando o vínculo pela ImportKey já existe. */
   pedido: number | null;
+  /** J2046: só vem quando o envio substitui um pedido da loja. */
+  substitui_pedido?: number | null;
   trilha?: EventoEnvio[];
   avisos?: string[];
 }
@@ -499,6 +512,9 @@ const MENSAGENS: Record<string, string> = {
     "O envio pelo portal ainda não está liberado para a sua loja. Fale com a Mowig.",
   CORINGA_DESCONHECIDO: "Este coringa não está no catálogo da Mowig. Escolha outro.",
   CORINGA_SEM_DECLARACAO: "Escolha o padrão de ao menos um coringa antes de confirmar.",
+  // pedido devolvido (J2046)
+  PEDIDO_INEXISTENTE: "Este pedido não está mais aberto para correção. Atualize a página.",
+  PEDIDOS_INDISPONIVEIS: "Não foi possível abrir o envio agora. Tente de novo em alguns minutos.",
   // contrato v2 (J1363)
   CABECALHO_INVALIDO:
     "Confira os dados do pedido: em assistência técnica, diga se é por conta da loja ou da indústria.",
@@ -525,6 +541,10 @@ export interface PortalApi {
   me(): Promise<PortalMe>;
   quadro(): Promise<Quadro>;
   pedido(numero: number): Promise<DetalhePedido>;
+  /** J2046: por que a fábrica devolveu o pedido. 404 = não devolvido (ou de outra loja, ou API antiga). */
+  devolucao(numero: number): Promise<DevolucaoPedido | null>;
+  /** J2046: abre (ou reabre) o envio já ligado ao pedido devolvido; repetir devolve o mesmo envio. */
+  corrigirPedido(numero: number, chave: string): Promise<EnvioPortal>;
   cobrancas(): Promise<ListaCobrancas>;
   cobravel(): Promise<Cobravel>;
   cobranca(id: number): Promise<DetalheCobranca>;
@@ -644,6 +664,10 @@ export function criarPortalApi(
     me: () => chamar<PortalMe>("/me"),
     quadro: () => chamar<Quadro>("/pedidos"),
     pedido: (n) => chamar<DetalhePedido>(`/pedidos/${n}`),
+    devolucao: async (n) =>
+      (await chamar<{ devolucao?: DevolucaoPedido }>(`/pedidos/${n}/devolucao`)).devolucao ?? null,
+    corrigirPedido: async (n, chave) =>
+      normalizarEnvio(await post<EnvioResposta>(`/pedidos/${n}/corrigir`, {}, chave)),
     cobrancas: () => chamar<ListaCobrancas>("/cobrancas"),
     cobravel: () => chamar<Cobravel>("/cobravel"),
     cobranca: (id) => chamar<DetalheCobranca>(`/cobrancas/${id}`),
